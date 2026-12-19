@@ -49,7 +49,13 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 			}
 
 			if prepared.format == "" {
-				return nil
+				// Setup may change the language. prepareCommand already printed the banner.
+				help := newRootCommand(prepared.messages)
+				help.SetHelpFunc(nil)
+				help.SetOut(cmd.OutOrStdout())
+				help.SetErr(cmd.ErrOrStderr())
+
+				return help.Help()
 			}
 
 			return writeStructured(

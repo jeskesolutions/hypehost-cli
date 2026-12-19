@@ -101,7 +101,7 @@ Antes de ejecutar un comando de la API, el CLI consulta `GET /api/client/v1/me` 
 | `hypehost-cli notifications list` | lista tus notificaciones sin leer. |
 | `hypehost-cli tickets list` | lista tus solicitudes de soporte. |
 | `hypehost-cli config` | muestra la ubicación del archivo de configuración y las preferencias guardadas. |
-| `hypehost-cli --help` | lista los comandos y las opciones disponibles. |
+| `hypehost-cli` | muestra el banner y lista los comandos y las opciones disponibles. |
 
 Sustituye los identificadores de ejemplo por los que devuelven los comandos de listado. Usa `--help` con cualquier subcomando para ver sus argumentos y opciones.
 

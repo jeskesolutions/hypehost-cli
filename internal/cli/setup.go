@@ -28,7 +28,15 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 		return preparedCommand{}, err
 	}
 
-	format, err := returnFormat(cmd, settings.ReturnType, messages)
+	root := !cmd.HasParent()
+	defaultFormat := settings.ReturnType
+
+	if root {
+		// The root displays help in text unless --return selects a format.
+		defaultFormat = config.DefaultReturnType
+	}
+
+	format, err := returnFormat(cmd, defaultFormat, messages)
 
 	if err != nil {
 		return preparedCommand{}, err
@@ -42,15 +50,7 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 	needsToken := envAPIToken() == "" && !settings.HasToken()
 	setup := interactive && !machineRequested && (needsLanguage || needsToken)
 
-	root := !cmd.HasParent()
-
-	if root && format == "" && !setup {
-		err = showBanner(cmd, cmd.OutOrStdout(), messages, false)
-	} else {
-		err = showCommandBanner(cmd, messages, format != "")
-	}
-
-	if err != nil {
+	if err := showCommandBanner(cmd, messages, format != ""); err != nil {
 		return preparedCommand{}, err
 	}
 

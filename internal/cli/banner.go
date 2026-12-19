@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"io"
 
 	"github.com/spf13/cobra"
 
@@ -22,10 +21,6 @@ func showCommandBanner(cmd *cobra.Command, messages i18n.Messages, machineOutput
 		}
 	}
 
-	return showBanner(cmd, out, messages, true)
-}
-
-func showBanner(cmd *cobra.Command, out io.Writer, messages i18n.Messages, gap bool) error {
 	ctx := cmd.Context()
 
 	if ctx == nil {
@@ -39,10 +34,6 @@ func showBanner(cmd *cobra.Command, out io.Writer, messages i18n.Messages, gap b
 			banner = accent + banner + reset
 		}
 
-		if gap {
-			banner += "\n"
-		}
-
-		return banner, nil
+		return banner + "\n", nil
 	})
 }

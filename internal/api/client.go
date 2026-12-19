@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"runtime/debug"
+	"strings"
 	"time"
 )
 
@@ -18,6 +20,9 @@ var (
 	ErrInvalidResponse = errors.New("invalid API response")
 )
 
+// releaseVersion contains the Git tag set by the release build.
+var releaseVersion string
+
 type HTTPError int
 
 func (e HTTPError) Error() string {
@@ -25,10 +30,11 @@ func (e HTTPError) Error() string {
 }
 
 type Client struct {
-	baseURL *url.URL
-	token   string
-	http    *http.Client
-	logger  *log.Logger
+	baseURL   *url.URL
+	token     string
+	userAgent string
+	http      *http.Client
+	logger    *log.Logger
 }
 
 func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
@@ -38,8 +44,9 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 	}
 
 	return &Client{
-		baseURL: endpoint,
-		token:   token,
+		baseURL:   endpoint,
+		token:     token,
+		userAgent: cliUserAgent(),
 		http: &http.Client{
 			Timeout: 15 * time.Second,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
@@ -48,6 +55,19 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 		},
 		logger: logger,
 	}, nil
+}
+
+func cliUserAgent() string {
+	version := releaseVersion
+	if version == "" {
+		if info, ok := debug.ReadBuildInfo(); ok {
+			version = info.Main.Version
+		}
+	}
+	if version == "" || version == "(devel)" {
+		version = "dev"
+	}
+	return "HypeHost-CLI/" + strings.TrimPrefix(version, "v")
 }
 
 func ParseBaseURL(baseURL string) (*url.URL, error) {
@@ -96,6 +116,7 @@ func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Val
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Cache-Control", "no-cache, no-store, max-age=0")
 	req.Header.Set("Pragma", "no-cache")
 	if input != nil {

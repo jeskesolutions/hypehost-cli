@@ -190,6 +190,10 @@ func TestAPICatalogCommands(t *testing.T) {
 					!strings.Contains(req.Header.Get("Cache-Control"), "no-store") {
 					t.Errorf("missing authorization or cache directive")
 				}
+				agent := req.Header.Get("User-Agent")
+				if version, ok := strings.CutPrefix(agent, "HypeHost-CLI/"); !ok || version == "" {
+					t.Errorf("expected a versioned User-Agent, got %q", agent)
+				}
 				if req.Body != nil {
 					defer func() { _ = req.Body.Close() }()
 					body, err := io.ReadAll(req.Body)

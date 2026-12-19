@@ -47,7 +47,7 @@ $env:Path = "$env:LOCALAPPDATA\hypehost-cli\bin;$env:Path"
 
 Execute `hypehost-cli` para abrir o menu. No primeiro acesso, escolha o idioma, crie um token com as permissões que você vai usar e cole-o no terminal. [Página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens)
 
-No menu, o resultado aparece na mesma tela. Use as setas para rolar e `Esc` para voltar à lista de comandos.
+No menu, o resultado aparece na mesma tela. Use as setas para rolar e `Esc` para voltar à lista de comandos. Selecione um serviço Cloud ou Bare Metal com `Enter` no campo de serviço vazio ou digite o ID diretamente.
 
 ```sh
 hypehost-cli me

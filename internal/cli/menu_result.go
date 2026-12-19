@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 func (m *commandMenu) stop() {
@@ -34,6 +37,18 @@ func (m *commandMenu) finish(result menuResult) {
 	m.run.cancel()
 	m.endPrompt(true)
 	m.run = nil
+
+	if m.selectingService && (result.err == nil || errors.Is(result.err, hypeerrors.ErrInterrupted)) {
+		if result.service != "" {
+			m.form.fields[m.form.selected].value = []rune(result.service)
+			m.form.focus(m.form.selected + 1)
+		}
+
+		m.clearResult()
+
+		return
+	}
+
 	m.result = &result
 
 	if result.err != nil {
@@ -79,11 +94,11 @@ func (m *commandMenu) handleResultKey(key string) tea.Cmd {
 			m.levels = []menuLevel{commandMenuLevel(newRootCommand(m.messages))}
 		}
 
-		m.form = nil
-		m.result = nil
-		m.output.Reset()
-		m.outputLines = nil
-		m.scroll = 0
+		if !m.selectingService {
+			m.form = nil
+		}
+
+		m.clearResult()
 
 		return nil
 	}
@@ -112,6 +127,14 @@ func (m *commandMenu) handleResultKey(key string) tea.Cmd {
 	return nil
 }
 
+func (m *commandMenu) clearResult() {
+	m.result = nil
+	m.output.Reset()
+	m.outputLines = nil
+	m.scroll = 0
+	m.selectingService = false
+}
+
 func (m *commandMenu) uninstalled() bool {
 	return m.result.err == nil && m.form.command.Name() == "uninstall"
 }
@@ -125,7 +148,13 @@ func (m *commandMenu) resultView() []string {
 		view := ansi.Hardwrap(m.prompt.model.View().Content, m.width, true)
 		footer = append(footer, strings.Split(view, "\n")...)
 	case m.run != nil:
-		footer = append(footer, accent+spinnerFrames[m.frame]+reset+" "+m.messages.MenuRunning, dim+m.messages.MenuCancel+reset)
+		label := m.messages.MenuRunning
+
+		if m.selectingService {
+			label = m.messages.ServiceSelectLoading
+		}
+
+		footer = append(footer, accent+spinnerFrames[m.frame]+reset+" "+label, dim+m.messages.MenuCancel+reset)
 	default:
 		hint := m.messages.MenuResultNavigation
 

@@ -113,13 +113,14 @@ type commandMenu struct {
 	height     int
 	done       bool
 
-	run         *menuRun
-	result      *menuResult
-	prompt      *menuPrompt
-	output      strings.Builder
-	outputLines []string
-	scroll      int
-	frame       int
+	run              *menuRun
+	result           *menuResult
+	prompt           *menuPrompt
+	output           strings.Builder
+	outputLines      []string
+	scroll           int
+	frame            int
+	selectingService bool
 }
 
 func newCommandMenu(root *cobra.Command, messages i18n.Messages, configPath string) *commandMenu {
@@ -143,6 +144,10 @@ func (m *commandMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Width > 0 && msg.Height > 0 {
 			m.width, m.height = msg.Width, msg.Height
 			m.wrapOutput()
+
+			if m.prompt != nil {
+				return m, m.resizePrompt()
+			}
 		}
 	case tea.KeyPressMsg:
 		if m.prompt != nil {
@@ -172,7 +177,7 @@ func (m *commandMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case *menuPrompt:
 		m.prompt = msg
 
-		return m, tea.Batch(m.run.next, msg.wrap(msg.model.Init()))
+		return m, tea.Batch(m.run.next, msg.wrap(msg.model.Init()), m.resizePrompt())
 	case menuPromptMsg:
 		if m.prompt == msg.prompt {
 			if _, quit := msg.msg.(tea.QuitMsg); quit {
@@ -219,14 +224,39 @@ func (m *commandMenu) handleKey(key tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 
-	if args := m.form.handleKey(key); args != nil {
-		m.run = startMenuRun(m.ctx, m.configPath, args, m.messages)
-		m.frame = 0
+	if key.String() == "enter" {
+		if operation := m.form.serviceList(); operation != nil {
+			messages := m.messages
+			m.selectingService = true
 
-		return tea.Batch(m.run.next, m.run.tick())
+			return m.startRun(func(run *menuRun) menuResult {
+				service, err := run.selectService(*operation, messages)
+
+				return menuResult{service: service, err: err}
+			})
+		}
+	}
+
+	if args := m.form.handleKey(key); args != nil {
+		path, messages := m.configPath, m.messages
+
+		return m.startRun(func(run *menuRun) menuResult { return run.execute(path, args, messages) })
 	}
 
 	return nil
+}
+
+func (m *commandMenu) startRun(work func(*menuRun) menuResult) tea.Cmd {
+	m.run = startMenuRun(m.ctx, work)
+	m.frame = 0
+
+	return tea.Batch(m.run.next, m.run.tick())
+}
+
+func (m *commandMenu) resizePrompt() tea.Cmd {
+	height := m.height - len(m.header(m.form.command.CommandPath())) - 2
+
+	return m.prompt.update(tea.WindowSizeMsg{Width: m.width, Height: max(1, height)})
 }
 
 func (m *commandMenu) navigate(key string) {

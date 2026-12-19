@@ -20,6 +20,7 @@ type menuTick struct{ run *menuRun }
 type menuResult struct {
 	err      error
 	messages *i18n.Messages
+	service  string
 }
 
 // menuRun keeps command I/O off the terminal while the menu owns the screen.
@@ -32,14 +33,14 @@ type menuRun struct {
 	result menuResult
 }
 
-func startMenuRun(parent context.Context, path string, args []string, messages i18n.Messages) *menuRun {
+func startMenuRun(parent context.Context, work func(*menuRun) menuResult) *menuRun {
 	ctx, cancel := context.WithCancel(parent)
 	run := &menuRun{ctx: ctx, cancel: cancel, events: make(chan tea.Msg), done: make(chan struct{})}
 
 	go func() {
 		defer close(run.events)
 		defer close(run.done)
-		run.result = run.execute(path, args, messages)
+		run.result = work(run)
 	}()
 
 	return run
@@ -48,12 +49,8 @@ func startMenuRun(parent context.Context, path string, args []string, messages i
 func (run *menuRun) execute(path string, args []string, messages i18n.Messages) menuResult {
 	settings, _ := config.Read(path)
 	// Each run starts with fresh flags and command callbacks.
-	root := newRootCommand(messages)
-	root.SetContext(run.ctx)
+	root := run.commandRoot(messages)
 	root.SetArgs(args)
-	root.SetIn(strings.NewReader(""))
-	root.SetOut(run)
-	root.SetErr(run)
 	result := menuResult{err: executeWithLogs(root, path, settings.LogToFile, messages)}
 	updated, err := config.Read(path)
 
@@ -64,6 +61,16 @@ func (run *menuRun) execute(path string, args []string, messages i18n.Messages) 
 	}
 
 	return result
+}
+
+func (run *menuRun) commandRoot(messages i18n.Messages) *cobra.Command {
+	root := newRootCommand(messages)
+	root.SetContext(run.ctx)
+	root.SetIn(strings.NewReader(""))
+	root.SetOut(run)
+	root.SetErr(run)
+
+	return root
 }
 
 func (run *menuRun) send(event tea.Msg) error {

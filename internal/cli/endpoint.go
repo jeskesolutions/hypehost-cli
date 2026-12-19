@@ -210,18 +210,7 @@ func fetchEndpoint(
 			return nil, accessErr
 		}
 
-		var httpErr hypeerrors.HTTPError
-
-		switch {
-		case errors.As(err, &httpErr):
-			return nil, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.APIHTTPStatus, httpErr.StatusCode()))
-		case errors.Is(err, hypeerrors.ErrInvalidResponse):
-			return nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.APIInvalidResponse)
-		case errors.Is(err, context.Canceled):
-			return nil, hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
-		default:
-			return nil, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIRequestFailed)
-		}
+		return nil, endpointError(messages, err)
 	}
 
 	// Give renderers a status document for successful responses with an empty body.
@@ -230,4 +219,19 @@ func fetchEndpoint(
 	}
 
 	return response, nil
+}
+
+func endpointError(messages i18n.Messages, err error) error {
+	var status hypeerrors.HTTPError
+
+	switch {
+	case errors.As(err, &status):
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.APIHTTPStatus, status.StatusCode()))
+	case errors.Is(err, hypeerrors.ErrInvalidResponse):
+		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.APIInvalidResponse)
+	case errors.Is(err, context.Canceled):
+		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
+	default:
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIRequestFailed)
+	}
 }

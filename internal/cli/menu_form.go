@@ -74,6 +74,35 @@ func (f *commandForm) focus(index int) {
 	}
 }
 
+// serviceList finds the collection command for an empty service parameter.
+// Other path parameters stay editable as ordinary ID fields.
+func (f *commandForm) serviceList() *endpoint {
+	if f.selected >= len(f.fields) {
+		return nil
+	}
+
+	field := &f.fields[f.selected]
+
+	if field.label != "<service>" || strings.TrimSpace(string(field.value)) != "" {
+		return nil
+	}
+
+	path := strings.Fields(f.command.CommandPath())
+
+	if len(path) < 2 {
+		return nil
+	}
+
+	collection := path[1] + " list"
+	index := slices.IndexFunc(endpoints, func(operation endpoint) bool { return operation.command == collection })
+
+	if index < 0 {
+		return nil
+	}
+
+	return &endpoints[index]
+}
+
 func (f *commandForm) handleKey(key tea.KeyPressMsg) []string {
 	count := len(f.fields) + 1
 
@@ -226,6 +255,10 @@ func (f *commandForm) view(messages i18n.Messages) (rows, details []string) {
 
 	if f.missing != "" {
 		details = append(details, failure+fmt.Sprintf(messages.MenuMissingArgument, f.missing)+reset)
+	}
+
+	if f.serviceList() != nil {
+		details = append(details, dim+messages.ServiceSelectField+reset)
 	}
 
 	return append(rows, messages.MenuRun), details

@@ -96,6 +96,14 @@ type Messages struct {
 	MenuMissingArgument  string `toml:"menu_missing_argument"`
 	MenuFailed           string `toml:"menu_failed"`
 
+	ServiceSelectField      string `toml:"service_select_field"`
+	ServiceSelectLoading    string `toml:"service_select_loading"`
+	ServiceSelectTitle      string `toml:"service_select_title"`
+	ServiceSelectEmpty      string `toml:"service_select_empty"`
+	ServiceSelectNavigation string `toml:"service_select_navigation"`
+	ServiceSelectPage       string `toml:"service_select_page"`
+	ServiceSelectForbidden  string `toml:"service_select_forbidden"`
+
 	DebugFlag             string `toml:"debug_flag"`
 	LogFileFailed         string `toml:"log_file_failed"`
 	ConfigLogFileFlag     string `toml:"config_log_file_flag"`

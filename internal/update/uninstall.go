@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 // Uninstall removes the running CLI executable and returns its original path.

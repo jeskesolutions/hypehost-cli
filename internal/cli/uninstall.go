@@ -8,9 +8,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 	"github.com/jeskesolutions/hypehost-cli/internal/update"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func newUninstallCommand(messages i18n.Messages) *cobra.Command {

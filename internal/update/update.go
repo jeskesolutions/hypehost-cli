@@ -11,7 +11,7 @@ import (
 
 	"github.com/gofrs/flock"
 
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 // Result describes the installed version after checking the latest stable release.

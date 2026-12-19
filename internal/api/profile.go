@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 // Profile preserves optional fields returned according to the token's permissions.

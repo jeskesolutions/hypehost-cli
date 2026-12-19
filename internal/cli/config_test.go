@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 func TestTokenStorageModes(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func readUserConfig(messages i18n.Messages) (config.Settings, error) {

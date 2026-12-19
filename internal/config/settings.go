@@ -12,7 +12,7 @@ import (
 	"github.com/gofrs/flock"
 	"github.com/pelletier/go-toml/v2"
 
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 // DefaultReturnType selects human-readable terminal output.

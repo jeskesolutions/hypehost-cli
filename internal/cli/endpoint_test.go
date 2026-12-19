@@ -15,8 +15,8 @@ import (
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
 
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const testProfilePath = "/api/client/v1/me"

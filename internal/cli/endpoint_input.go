@@ -13,8 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func (operation endpoint) addFlags(cmd *cobra.Command, messages i18n.Messages) {

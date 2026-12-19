@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 )
 
 const (

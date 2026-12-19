@@ -7,8 +7,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const usageTemplate = `%s:{{if .Runnable}}

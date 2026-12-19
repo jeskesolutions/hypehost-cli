@@ -27,7 +27,7 @@ func runCommandMenu(root *cobra.Command, configPath string, messages i18n.Messag
 	startup := language || token
 
 	if startup || prepared.needsTokenUnlock() {
-		if err := showCommandBanner(root, messages, true); err != nil {
+		if err := showBanner(root.Context(), root.ErrOrStderr(), messages); err != nil {
 			return err
 		}
 	}
@@ -118,6 +118,7 @@ type commandMenu struct {
 	prompt           *menuPrompt
 	output           strings.Builder
 	outputLines      []string
+	resultBanner     bool
 	scroll           int
 	frame            int
 	selectingService bool
@@ -166,6 +167,10 @@ func (m *commandMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case menuText:
 		m.output.WriteString(string(msg))
 		m.wrapOutput()
+
+		return m, m.run.next
+	case menuBanner:
+		m.resultBanner = true
 
 		return m, m.run.next
 	case menuTick:
@@ -249,12 +254,13 @@ func (m *commandMenu) handleKey(key tea.KeyPressMsg) tea.Cmd {
 func (m *commandMenu) startRun(work func(*menuRun) menuResult) tea.Cmd {
 	m.run = startMenuRun(m.ctx, work)
 	m.frame = 0
+	m.resultBanner = false
 
 	return tea.Batch(m.run.next, m.run.tick())
 }
 
 func (m *commandMenu) resizePrompt() tea.Cmd {
-	height := m.height - len(m.header(m.form.command.CommandPath())) - 2
+	height := m.height - len(m.resultHeader()) - 2
 
 	return m.prompt.update(tea.WindowSizeMsg{Width: m.width, Height: max(1, height)})
 }
@@ -331,7 +337,7 @@ func (m *commandMenu) menuView() []string {
 		hint = m.messages.MenuFormNavigation
 	}
 
-	lines := m.header(command.CommandPath())
+	lines := m.header(command.CommandPath(), true)
 
 	// Keep the selected item visible when the terminal is smaller than the menu.
 	visible := max(1, m.height-len(lines)-len(details)-2)
@@ -352,10 +358,10 @@ func (m *commandMenu) menuView() []string {
 	return lines
 }
 
-func (m *commandMenu) header(path string) []string {
+func (m *commandMenu) header(path string, showLogo bool) []string {
 	lines := []string{accent + path + reset, ""}
 
-	if m.width < 68 || m.height < 21 {
+	if !showLogo || m.width < 68 || m.height < 21 {
 		return lines
 	}
 

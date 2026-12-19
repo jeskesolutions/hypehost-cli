@@ -103,7 +103,7 @@ func (m *commandMenu) handleResultKey(key string) tea.Cmd {
 		return nil
 	}
 
-	page := max(1, m.height-len(m.header(m.form.command.CommandPath()))-2)
+	page := max(1, m.height-len(m.resultHeader())-2)
 	last := max(0, len(m.outputLines)-page)
 	scroll := min(m.scroll, last)
 
@@ -139,8 +139,12 @@ func (m *commandMenu) uninstalled() bool {
 	return m.result.err == nil && m.form.command.Name() == "uninstall"
 }
 
+func (m *commandMenu) resultHeader() []string {
+	return m.header(m.form.command.CommandPath(), m.resultBanner)
+}
+
 func (m *commandMenu) resultView() []string {
-	lines := m.header(m.form.command.CommandPath())
+	lines := m.resultHeader()
 	footer := []string{reset}
 
 	switch {

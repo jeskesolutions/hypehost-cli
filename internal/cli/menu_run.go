@@ -14,6 +14,7 @@ import (
 )
 
 type menuText string
+type menuBanner struct{}
 
 type menuTick struct{ run *menuRun }
 

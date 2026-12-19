@@ -190,7 +190,15 @@ func TestCommandMenuPromptsForToken(t *testing.T) {
 
 	menu.form.focus(len(menu.form.fields))
 	menu.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	menu.Update(menu.run.next())
+
+	for menu.prompt == nil && menu.run != nil {
+		menu.Update(menu.run.next())
+	}
+
+	if menu.prompt == nil {
+		t.Fatal("expected the token prompt")
+	}
+
 	const token = "fixture-menu-token"
 	menu.Update(tea.PasteMsg{Content: token})
 	view := menu.View()
@@ -230,6 +238,13 @@ func TestCommandMenuCancelsInFlightRequest(t *testing.T) {
 
 	menu.form = newCommandForm(command)
 	menu.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	select {
+	case event := <-menu.run.events:
+		menu.Update(event)
+	case <-time.After(2 * time.Second):
+		t.Fatal("the text command did not request a banner")
+	}
 
 	select {
 	case <-started:

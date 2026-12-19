@@ -65,12 +65,14 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 				return help.Help()
 			}
 
-			return writeStructured(
-				cmd.OutOrStdout(),
-				prepared.format,
-				map[string]string{"banner": logo},
-				prepared.messages,
-			)
+			choices := commandMenuLevel(cmd).choices
+			commands := make([]string, 0, len(choices))
+
+			for _, choice := range choices {
+				commands = append(commands, choice.command.Name())
+			}
+
+			return writeStructured(cmd.OutOrStdout(), prepared.format, map[string][]string{"commands": commands}, prepared.messages)
 		},
 	}
 	root.PersistentFlags().String("return", "", messages.ReturnOption)

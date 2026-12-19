@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 )
@@ -34,7 +35,9 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 	})
 	defaultHelp := root.HelpFunc()
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
-		if err := showCommandBanner(cmd, messages, false); err != nil {
+		format, _ := returnFormat(cmd, config.DefaultReturnType, messages)
+
+		if err := showCommandBanner(cmd, messages, format != ""); err != nil {
 			cmd.PrintErrln(err)
 
 			return
@@ -89,8 +92,10 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 
 		generate := shell.RunE
 		shell.RunE = func(cmd *cobra.Command, args []string) error {
-			if isTerminal(cmd.OutOrStdout()) {
-				if err := showCommandBanner(cmd, messages, true); err != nil {
+			format, _ := returnFormat(cmd, config.DefaultReturnType, messages)
+
+			if format == "" && isTerminalDisplay(cmd.OutOrStdout()) && isTerminalDisplay(cmd.ErrOrStderr()) {
+				if err := showBanner(cmd.Context(), cmd.ErrOrStderr(), messages); err != nil {
 					return err
 				}
 			}

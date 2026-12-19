@@ -2,31 +2,27 @@ package cli
 
 import (
 	"context"
+	"io"
 
 	"github.com/spf13/cobra"
 
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 )
 
-// showCommandBanner uses stdout for text commands and an interactive stderr
-// for structured commands so stdout contains the requested document.
-func showCommandBanner(cmd *cobra.Command, messages i18n.Messages, machineOutput bool) error {
-	if menuRunFor(cmd) != nil {
-		// The full-screen menu supplies the banner above the command output.
+// showCommandBanner displays the logo for human-readable command output.
+func showCommandBanner(cmd *cobra.Command, messages i18n.Messages, structured bool) error {
+	if structured {
 		return nil
 	}
 
-	out := cmd.OutOrStdout()
+	return showBanner(cmd.Context(), cmd.OutOrStdout(), messages)
+}
 
-	if machineOutput {
-		out = cmd.ErrOrStderr()
-
-		if !isTerminal(out) {
-			return nil
-		}
+func showBanner(ctx context.Context, out io.Writer, messages i18n.Messages) error {
+	if run, ok := out.(*menuRun); ok {
+		return hypeerrors.Wrap(run.send(menuBanner{}), hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
-
-	ctx := cmd.Context()
 
 	if ctx == nil {
 		ctx = context.Background()

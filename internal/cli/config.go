@@ -52,7 +52,7 @@ func newConfigCommand(messages i18n.Messages) *cobra.Command {
 				return err
 			}
 
-			if err := showCommandBanner(cmd, messages, format != ""); err != nil {
+			if err := beginCommandOutput(cmd, messages, format); err != nil {
 				return err
 			}
 
@@ -122,7 +122,7 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 				return err
 			}
 
-			if err := showCommandBanner(cmd, messages, format != ""); err != nil {
+			if err := beginCommandOutput(cmd, messages, format); err != nil {
 				return err
 			}
 

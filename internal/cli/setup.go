@@ -49,7 +49,7 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 	needsLanguage, needsToken := prepared.setupRequirements()
 	setup := interactive && !machineRequested && (needsLanguage || needsToken)
 
-	if err := showCommandBanner(cmd, messages, format != ""); err != nil {
+	if err := beginCommandOutput(cmd, messages, format); err != nil {
 		return preparedCommand{}, err
 	}
 

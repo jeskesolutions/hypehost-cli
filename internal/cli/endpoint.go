@@ -160,23 +160,17 @@ func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, req
 	)
 }
 
-// checkEndpointProfile verifies the token and renders the greeting before the action starts.
+// checkEndpointProfile verifies the token before the action and greets the user in text mode.
 func checkEndpointProfile(cmd *cobra.Command, client *api.Client, prepared preparedCommand, token commandToken, action string) error {
-	out := cmd.OutOrStdout()
-
 	if prepared.format != "" {
-		out = cmd.ErrOrStderr()
+		_, err := fetchProfile(cmd.Context(), client, prepared, token)
 
-		if !isTerminalDisplay(out) {
-			_, err := fetchProfile(cmd.Context(), client, prepared, token)
-
-			return err
-		}
+		return err
 	}
 
 	messages := prepared.messages
 
-	return showTerminal(cmd.Context(), out, messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
+	return showTerminal(cmd.Context(), cmd.OutOrStdout(), messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
 		profile, err := fetchProfile(ctx, client, prepared, token)
 
 		if err != nil {

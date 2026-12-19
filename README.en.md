@@ -59,7 +59,7 @@ hypehost-cli tickets list
 
 Service, notification, firewall rule, backup, restore, and ticket IDs use the 8 hexadecimal characters in the first group of a UUIDv4, as in `hypehost-cli cloud show a1b2c3d4`.
 
-Use `hypehost-cli --help` to list commands or add `--help` to a subcommand for details. Run `hypehost-cli update` to update the binary. For structured output, use `--return json`, `--return yaml`, or `--return toml`.
+Use `hypehost-cli --help` to list commands or add `--help` to a subcommand for details. Run `hypehost-cli update` to update the binary. For structured output, use `--return json`, `--return yaml`, or `--return toml`. Failures return `error.message` and include `error.http_status` when an HTTP status is available.
 
 Run `hypehost-cli uninstall` to remove the CLI executable. Your token and preferences are kept for a future installation.
 

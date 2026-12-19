@@ -51,7 +51,7 @@ func (m *commandMenu) finish(result menuResult) {
 
 	m.result = &result
 
-	if result.err != nil {
+	if result.err != nil && !isReportedError(result.err) {
 		m.output.WriteString(failure + displayString(result.err.Error()) + reset + "\n")
 	}
 

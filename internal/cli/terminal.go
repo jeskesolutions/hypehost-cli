@@ -174,8 +174,12 @@ func showNotice(ctx context.Context, out io.Writer, messages i18n.Messages, colo
 	})
 }
 
-// PrintError renders a command error on stderr with the terminal error color.
+// PrintError renders unreported command failures on stderr.
 func PrintError(err error) {
+	if isReportedError(err) {
+		return
+	}
+
 	text := displayString(err.Error())
 
 	if err := showNotice(context.Background(), os.Stderr, i18n.Messages{}, failure, text); err != nil {

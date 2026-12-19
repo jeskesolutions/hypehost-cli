@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -21,6 +23,24 @@ import (
 
 // The TOML encoder receives JSON values and emits only single-line strings.
 var tomlQuotedString = regexp.MustCompile(`'[^'\n]*'|"(?:[^"\\\n]|\\.)*"`)
+
+type outputFormatKey struct{}
+
+// reportedError retains the command failure after its document has been written.
+type reportedError struct{ error }
+
+func (err reportedError) Unwrap() error { return err.error }
+
+func isReportedError(err error) bool {
+	var reported reportedError
+
+	return errors.As(err, &reported)
+}
+
+// documentWriteError marks a write that may have produced a partial document.
+type documentWriteError struct{ error }
+
+func (err documentWriteError) Unwrap() error { return err.error }
 
 // returnFormat prefers --return to the saved output preference. An empty
 // result selects text rendering.
@@ -51,6 +71,73 @@ func returnFormat(cmd *cobra.Command, saved string, messages i18n.Messages) (str
 	return format, nil
 }
 
+func beginCommandOutput(cmd *cobra.Command, messages i18n.Messages, format string) error {
+	// Keep the selected format with this invocation, including config set
+	// commands that choose their output before updating the saved preference.
+	ctx := cmd.Context()
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	cmd.SetContext(context.WithValue(ctx, outputFormatKey{}, format))
+
+	return showCommandBanner(cmd, messages, format != "")
+}
+
+func reportCommandError(cmd *cobra.Command, configPath string, messages i18n.Messages, err error) error {
+	var writeFailure documentWriteError
+
+	if err == nil || errors.As(err, &writeFailure) {
+		return err
+	}
+
+	format := commandErrorFormat(cmd, configPath, messages)
+
+	if format == "" {
+		return err
+	}
+
+	detail := struct {
+		Message    string `json:"message"`
+		HTTPStatus int    `json:"http_status,omitempty"`
+	}{Message: err.Error()}
+	var status hypeerrors.HTTPError
+
+	if errors.As(err, &status) {
+		detail.HTTPStatus = status.StatusCode()
+	}
+
+	if writeErr := writeStructured(cmd.OutOrStdout(), format, map[string]any{"error": detail}, messages); writeErr != nil {
+		return errors.Join(err, writeErr)
+	}
+
+	return reportedError{err}
+}
+
+func commandErrorFormat(cmd *cobra.Command, configPath string, messages i18n.Messages) string {
+	if ctx := cmd.Context(); ctx != nil {
+		if format, ok := ctx.Value(outputFormatKey{}).(string); ok {
+			return format
+		}
+	}
+
+	// Cobra can fail during validation before the command selects its output.
+	saved := config.DefaultReturnType
+
+	if cmd.HasParent() && cmd.Name() != "help" && cmd.Parent().Name() != "completion" {
+		settings, err := config.Read(configPath)
+
+		if err == nil && config.ValidReturnType(settings.ReturnType) {
+			saved = settings.ReturnType
+		}
+	}
+
+	format, _ := returnFormat(cmd, saved, messages)
+
+	return format
+}
+
 func writeStructured(out io.Writer, format string, value any, messages i18n.Messages) error {
 	data, err := encodeStructured(format, value)
 
@@ -68,7 +155,7 @@ func writeStructured(out io.Writer, format string, value any, messages i18n.Mess
 	}
 
 	if _, err := out.Write(data); err != nil {
-		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
+		return documentWriteError{hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)}
 	}
 
 	return nil

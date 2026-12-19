@@ -142,7 +142,7 @@ func executeWithLogs(root *cobra.Command, configPath string, save bool, messages
 		_ = showNotice(context.Background(), cmd.ErrOrStderr(), messages, debugColor, diagnostics)
 	}
 
-	return err
+	return reportCommandError(cmd, configPath, messages, err)
 }
 
 func logCommandResult(logger *zap.Logger, command string, duration time.Duration, err error) {

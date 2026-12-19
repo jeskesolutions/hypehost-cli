@@ -11,13 +11,13 @@
 
 - Register API commands in `internal/cli/catalog.go` and reuse the existing argument and body validation. Resource IDs use the first eight hexadecimal characters of a UUIDv4.
 - Use Bubble Tea for terminal output and interactive input. Keep selections, prompts, and results in the active Bubble Tea program when a command runs from the menu. Show the ASCII banner before human-readable content.
-- For JSON, YAML, and TOML output, omit the ASCII banner from the terminal and the document. Reserve stdout for the requested document and send prompts and diagnostics to stderr when applicable.
+- For JSON, YAML, and TOML output, write the result or a structured `error` document to stdout. Send prompts and diagnostics to stderr when applicable. Display the greeting in text mode.
 - Escape terminal control characters in API data and error text at the display boundary. Use format-specific escapes in structured output to preserve the values a parser reads.
 - Write CLI messages in lowercase with uppercase technical acronyms such as CPU, DNS, HTTP, and JSON. For every message change, update the embedded `pt-BR`, `en`, and `es` TOML catalogs in `internal/i18n/locales`. Match placeholder counts and argument order to the Go call sites.
 
 ## API access and configuration
 
-- Reuse `internal/api` for HTTP requests. Preserve bearer authentication, the request timeout, the versioned user agent, and no-cache directives. Verify the credential with `/me` before API actions and render the localized greeting through the existing command flow.
+- Reuse `internal/api` for HTTP requests. Preserve bearer authentication, the request timeout, the versioned user agent, and no-cache directives. Verify the credential with `/me` before API actions.
 - Limit HTTP diagnostics to the method, route template, status, duration, and result. Keep the CLI telemetry-free.
 - Use `internal/config` for platform-specific settings paths, locked writes, and token storage. Store tokens in plain text by default and use password protection when configured. Preserve the `HYPEHOST_API_URL`, `HYPEHOST_API_TOKEN`, and `HYPEHOST_LANG` overrides and the precedence of `--return` over the saved output format.
 - Use the existing credential rejection flow to clear matching saved credentials and display reactivation instructions. If the service list returns HTTP 403, recheck `/me` before treating it as a credential rejection.

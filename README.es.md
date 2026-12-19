@@ -59,7 +59,7 @@ hypehost-cli tickets list
 
 Los IDs de servicios, notificaciones, reglas de firewall, copias de seguridad, restauraciones y tickets usan los 8 caracteres hexadecimales del primer grupo de un UUIDv4, como en `hypehost-cli cloud show a1b2c3d4`.
 
-Usa `hypehost-cli --help` para listar los comandos o añade `--help` al subcomando que quieras consultar. Ejecuta `hypehost-cli update` para actualizar el binario. Para obtener una salida estructurada, usa `--return json`, `--return yaml` o `--return toml`.
+Usa `hypehost-cli --help` para listar los comandos o añade `--help` al subcomando que quieras consultar. Ejecuta `hypehost-cli update` para actualizar el binario. Para obtener una salida estructurada, usa `--return json`, `--return yaml` o `--return toml`. Los errores devuelven `error.message` y, cuando hay un estado HTTP, `error.http_status`.
 
 Ejecuta `hypehost-cli uninstall` para eliminar el ejecutable. El token y las preferencias se conservan para una futura instalación.
 

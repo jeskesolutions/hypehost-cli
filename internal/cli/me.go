@@ -44,14 +44,6 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 					return err
 				}
 
-				if out := cmd.ErrOrStderr(); isTerminalDisplay(out) {
-					greeting := profileGreeting(profile, messages, messages.Profile, false)
-
-					if err := showNotice(cmd.Context(), out, messages, accent, greeting); err != nil {
-						return err
-					}
-				}
-
 				return writeStructured(cmd.OutOrStdout(), prepared.format, profile, messages)
 			}
 

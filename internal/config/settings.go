@@ -118,6 +118,23 @@ func Update(ctx context.Context, path string, change func(*Settings) error) (Set
 	return settings, nil
 }
 
+// RemoveToken clears the credential only if the saved token and API URL
+// still match the settings read for the rejected request.
+func RemoveToken(ctx context.Context, path string, previous Settings) error {
+	_, err := Update(ctx, path, func(settings *Settings) error {
+		if settings.Token != previous.Token || settings.EncryptedToken != previous.EncryptedToken || settings.URL != previous.URL {
+			return hypeerrors.ErrTokenChanged
+		}
+
+		settings.Token = ""
+		settings.EncryptedToken = ""
+
+		return nil
+	})
+
+	return err
+}
+
 // replaceFile stages the new config beside the destination. The temporary file
 // uses owner-only permissions on Unix and is synced before it replaces the old file.
 func replaceFile(path string, settings Settings) error {

@@ -158,11 +158,11 @@ func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, req
 func fetchEndpoint(
 	ctx context.Context,
 	prepared preparedCommand,
-	token string,
+	token commandToken,
 	request endpointRequest,
 ) (json.RawMessage, error) {
 	messages := prepared.messages
-	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token, messages)
+	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token.value, messages)
 
 	if err != nil {
 		return nil, err
@@ -180,7 +180,7 @@ func fetchEndpoint(
 	status, err := client.DoJSON(ctx, request.method, request.route, request.pattern, request.query, body, &response)
 
 	if err != nil {
-		if accessErr := apiAccessError(messages, err); accessErr != nil {
+		if accessErr := prepared.apiAccessError(ctx, token, err); accessErr != nil {
 			return nil, accessErr
 		}
 

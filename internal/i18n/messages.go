@@ -126,7 +126,6 @@ type Messages struct {
 	APIHTTPStatus       string `toml:"api_http_status"`
 	APIChallenge        string `toml:"api_challenge"`
 	APIUnauthorized     string `toml:"api_unauthorized"`
-	APIForbidden        string `toml:"api_forbidden"`
 	APIInvalidResponse  string `toml:"api_invalid_response"`
 	APIRequestFailed    string `toml:"api_request_failed"`
 	APIPage             string `toml:"api_page"`
@@ -143,6 +142,11 @@ type Messages struct {
 	APIMissingParameter string `toml:"api_missing_parameter"`
 	APIRequiredFields   string `toml:"api_required_fields"`
 	APIPasswordMismatch string `toml:"api_password_mismatch"`
+
+	APIForbiddenEnv           string `toml:"api_forbidden_env"`
+	APIForbiddenRemoved       string `toml:"api_forbidden_removed"`
+	APIForbiddenRemovalFailed string `toml:"api_forbidden_removal_failed"`
+	APIForbiddenTokenChanged  string `toml:"api_forbidden_token_changed"`
 
 	APICommands map[string]string `toml:"api_commands"`
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
-	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
@@ -34,7 +33,7 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 			}
 
 			if prepared.format != "" {
-				profile, err := fetchProfile(cmd.Context(), prepared.settings, token, messages)
+				profile, err := fetchProfile(cmd.Context(), prepared, token)
 
 				if err != nil {
 					return err
@@ -44,7 +43,7 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 			}
 
 			return showTerminal(cmd.Context(), cmd.OutOrStdout(), messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
-				profile, err := fetchProfile(ctx, prepared.settings, token, messages)
+				profile, err := fetchProfile(ctx, prepared, token)
 
 				if err != nil {
 					return "", err
@@ -56,8 +55,9 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 	}
 }
 
-func fetchProfile(ctx context.Context, settings config.Settings, token string, messages i18n.Messages) (api.Profile, error) {
-	client, closeLog, err := newAPIClient(ctx, settings.APIURL(), token, messages)
+func fetchProfile(ctx context.Context, prepared preparedCommand, token commandToken) (api.Profile, error) {
+	messages := prepared.messages
+	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token.value, messages)
 
 	if err != nil {
 		return nil, err
@@ -68,6 +68,10 @@ func fetchProfile(ctx context.Context, settings config.Settings, token string, m
 	profile, err := client.GetProfile(ctx)
 
 	if err != nil {
+		if accessErr := prepared.apiAccessError(ctx, token, err); accessErr != nil {
+			return nil, accessErr
+		}
+
 		return nil, profileError(messages, err)
 	}
 
@@ -75,10 +79,6 @@ func fetchProfile(ctx context.Context, settings config.Settings, token string, m
 }
 
 func profileError(messages i18n.Messages, err error) error {
-	if accessErr := apiAccessError(messages, err); accessErr != nil {
-		return accessErr
-	}
-
 	var status hypeerrors.HTTPError
 
 	switch {

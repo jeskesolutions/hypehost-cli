@@ -20,6 +20,7 @@ const (
 	ErrReadConfig      Kind = "could not read config"
 	ErrWriteConfig     Kind = "could not save config"
 	ErrMissingToken    Kind = "missing API token"
+	ErrTokenRemoved    Kind = "rejected API token removed"
 	ErrTokenChanged    Kind = "saved token changed before update"
 	ErrEncryptToken    Kind = "could not encrypt the token"
 	ErrUnlockToken     Kind = "could not unlock the token"

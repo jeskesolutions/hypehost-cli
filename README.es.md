@@ -179,6 +179,8 @@ El CLI escribe un registro JSON por línea en `~/.config/hypehost-cli/hypehost-c
 
 ### HTTP 403 al consultar la API
 
+Cuando la API devuelve HTTP 403 para el token guardado, el CLI elimina esa credencial de la configuración local y muestra en rojo el comando para reactivar el acceso. Guarda un token válido con `hypehost-cli config set --token` o usa `--protect-token` para proteger el nuevo token con una contraseña. Si la credencial provino de `HYPEHOST_API_TOKEN`, actualiza esa variable.
+
 Ejecuta `hypehost-cli me --debug` para ver el estado y el resultado de la solicitud. El resultado `cloudflare_challenge` indica que Cloudflare devolvió un desafío de navegador en lugar de la respuesta de la API. El administrador de la zona puede encontrar el evento de `/api/client/v1/me` en Security Events y revisar la política de desafíos para el tráfico de la API. [Cómo identifica Cloudflare las respuestas de desafío](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
 
 ## versión y procedencia

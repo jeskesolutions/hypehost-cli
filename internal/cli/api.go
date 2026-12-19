@@ -19,16 +19,23 @@ import (
 
 const passphraseEnv = "HYPEHOST_CONFIG_PASSPHRASE"
 
+type commandToken struct {
+	value string
+	saved bool
+}
+
 func envAPIToken() string {
 	return strings.TrimSpace(os.Getenv("HYPEHOST_API_TOKEN"))
 }
 
-func (p preparedCommand) tokenForCommand(cmd *cobra.Command) (string, error) {
+func (p preparedCommand) tokenForCommand(cmd *cobra.Command) (commandToken, error) {
 	if token := envAPIToken(); token != "" {
-		return token, nil
+		return commandToken{value: token}, nil
 	}
 
-	return savedAPIToken(cmd, p.settings, p.messages)
+	token, err := savedAPIToken(cmd, p.settings, p.messages)
+
+	return commandToken{value: token, saved: true}, err
 }
 
 // savedAPIToken reads the stored credential. Configuration changes use it to
@@ -89,7 +96,7 @@ func newAPIClient(ctx context.Context, baseURL, token string, messages i18n.Mess
 	return client, closeLog, nil
 }
 
-func apiAccessError(messages i18n.Messages, err error) error {
+func (p preparedCommand) apiAccessError(ctx context.Context, token commandToken, err error) error {
 	var response hypeerrors.HTTPError
 
 	if !errors.As(err, &response) {
@@ -100,12 +107,39 @@ func apiAccessError(messages i18n.Messages, err error) error {
 
 	switch {
 	case errors.Is(err, hypeerrors.ErrAPIChallenge):
-		return hypeerrors.Wrap(err, hypeerrors.ErrAPIChallenge, fmt.Sprintf(messages.APIChallenge, status))
+		return hypeerrors.Wrap(err, hypeerrors.ErrAPIChallenge, fmt.Sprintf(p.messages.APIChallenge, status))
 	case status == http.StatusUnauthorized:
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIUnauthorized)
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, p.messages.APIUnauthorized)
 	case status == http.StatusForbidden:
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIForbidden)
+		return p.rejectToken(ctx, token, err)
 	default:
 		return nil
+	}
+}
+
+func (p preparedCommand) rejectToken(ctx context.Context, token commandToken, requestErr error) error {
+	if !token.saved {
+		return hypeerrors.Wrap(requestErr, hypeerrors.ErrRequestFailed, p.messages.APIForbiddenEnv)
+	}
+
+	reactivate := "hypehost-cli config set --token"
+
+	if p.settings.EncryptedToken != "" {
+		reactivate += " --protect-token"
+	}
+
+	path, err := config.Path()
+
+	if err == nil {
+		err = config.RemoveToken(ctx, path, p.settings)
+	}
+
+	switch {
+	case errors.Is(err, hypeerrors.ErrTokenChanged):
+		return hypeerrors.Wrap(errors.Join(requestErr, err), hypeerrors.ErrTokenChanged, p.messages.APIForbiddenTokenChanged)
+	case err != nil:
+		return hypeerrors.Wrap(errors.Join(requestErr, err), hypeerrors.ErrRequestFailed, fmt.Sprintf(p.messages.APIForbiddenRemovalFailed, reactivate))
+	default:
+		return hypeerrors.Wrap(requestErr, hypeerrors.ErrTokenRemoved, fmt.Sprintf(p.messages.APIForbiddenRemoved, reactivate))
 	}
 }

@@ -122,30 +122,32 @@ func TestTokenStorageModes(t *testing.T) {
 func TestSavedTokenAccessErrors(t *testing.T) {
 	messages := testAPIEnvironment(t)
 	const token = "fixture-id|fixture-token"
-	t.Setenv("HYPEHOST_API_TOKEN", token)
+	path, err := config.Path()
 
-	if _, err := executeAPICommand(t, messages, "config set --token --return json", ""); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
-
-	t.Setenv("HYPEHOST_API_TOKEN", "")
 
 	cases := []struct {
 		name      string
 		status    int
 		challenge bool
+		protected bool
+		remove    bool
 		wantKind  hypeerrors.Kind
 		want      string
 	}{
-		{"cloudflare", http.StatusForbidden, true, hypeerrors.ErrAPIChallenge, fmt.Sprintf(messages.APIChallenge, http.StatusForbidden)},
-		{"permissions", http.StatusForbidden, false, hypeerrors.ErrRequestFailed, messages.APIForbidden},
-		{"credentials", http.StatusUnauthorized, false, hypeerrors.ErrRequestFailed, messages.APIUnauthorized},
+		{name: "cloudflare", status: http.StatusForbidden, challenge: true, wantKind: hypeerrors.ErrAPIChallenge, want: fmt.Sprintf(messages.APIChallenge, http.StatusForbidden)},
+		{name: "permissions", status: http.StatusForbidden, remove: true, wantKind: hypeerrors.ErrTokenRemoved, want: fmt.Sprintf(messages.APIForbiddenRemoved, "hypehost-cli config set --token")},
+		{name: "protected", status: http.StatusForbidden, protected: true, remove: true, wantKind: hypeerrors.ErrTokenRemoved, want: fmt.Sprintf(messages.APIForbiddenRemoved, "hypehost-cli config set --token --protect-token")},
+		{name: "credentials", status: http.StatusUnauthorized, wantKind: hypeerrors.ErrRequestFailed, want: messages.APIUnauthorized},
 	}
 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			logPath := filepath.Join(t.TempDir(), "http.log")
 			t.Setenv("HYPEHOST_DEBUG_LOG", logPath)
+			t.Setenv(passphraseEnv, "fixture-passphrase")
 			requests := 0
 			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
 				requests++
@@ -172,10 +174,32 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 			})
 
 			for _, args := range []string{"me", "cloud list"} {
+				t.Setenv("HYPEHOST_API_TOKEN", token)
+				save := "config set --token --language en --return-type yaml --return json"
+
+				if test.protected {
+					save += " --protect-token"
+				}
+
+				if _, err := executeAPICommand(t, messages, save, ""); err != nil {
+					t.Fatal(err)
+				}
+
+				t.Setenv("HYPEHOST_API_TOKEN", "")
 				out, err := executeAPICommand(t, messages, args+" --return json", "")
 
 				if !errors.Is(err, test.wantKind) || !errors.Is(err, hypeerrors.HTTPError(test.status)) || err.Error() != test.want || out != "" {
 					t.Errorf("unexpected result for %q: stdout = %q, error = %v", args, out, err)
+				}
+
+				settings, err := config.Read(path)
+
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if settings.HasToken() == test.remove || settings.Language != "en" || settings.ReturnType != "yaml" {
+					t.Fatalf("unexpected configuration after %q: token present = %t, language = %q, return type = %q", args, settings.HasToken(), settings.Language, settings.ReturnType)
 				}
 			}
 
@@ -195,6 +219,72 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 
 			if test.challenge && !strings.Contains(string(data), `"result":"cloudflare_challenge"`) {
 				t.Fatal("debug output did not identify the cloudflare challenge")
+			}
+		})
+	}
+}
+
+func TestForbiddenResponsePreservesOtherToken(t *testing.T) {
+	const originalToken = "fixture-original-token"
+
+	for _, test := range []struct {
+		name        string
+		environment string
+		replacement string
+	}{
+		{name: "environment override", environment: "fixture-environment-token"},
+		{name: "concurrent replacement", replacement: "fixture-new-token"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			messages := testAPIEnvironment(t)
+			path, err := config.Path()
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			t.Setenv("HYPEHOST_API_TOKEN", originalToken)
+
+			if _, err := executeAPICommand(t, messages, "config set --token --return json", ""); err != nil {
+				t.Fatal(err)
+			}
+
+			t.Setenv("HYPEHOST_API_TOKEN", test.environment)
+			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+				if test.replacement != "" {
+					if _, err := config.Update(t.Context(), path, func(settings *config.Settings) error {
+						settings.Token = test.replacement
+
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				return &http.Response{StatusCode: http.StatusForbidden, Body: http.NoBody}, nil
+			})
+
+			_, err = executeAPICommand(t, messages, "me --return json", "")
+			wantToken := originalToken
+			wantMessage := messages.APIForbiddenEnv
+
+			if test.replacement != "" {
+				wantToken = test.replacement
+				wantMessage = messages.APIForbiddenTokenChanged
+			}
+
+			if !errors.Is(err, hypeerrors.HTTPError(http.StatusForbidden)) || err.Error() != wantMessage {
+				t.Fatalf("unexpected HTTP error: %v", err)
+			}
+
+			settings, err := config.Read(path)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if settings.Token != wantToken {
+				t.Fatal("the token not used by the rejected request was changed")
 			}
 		})
 	}

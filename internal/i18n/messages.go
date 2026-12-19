@@ -83,11 +83,17 @@ type Messages struct {
 	ConfigLanguage     string `toml:"config_language"`
 	ConfigLanguageFlag string `toml:"config_language_flag"`
 	InvalidLanguage    string `toml:"invalid_language"`
+
+	SetupTitle         string `toml:"setup_title"`
+	SetupIntro         string `toml:"setup_intro"`
+	SetupIntroLanguage string `toml:"setup_intro_language"`
+	SetupIntroToken    string `toml:"setup_intro_token"`
 	SetupLanguage      string `toml:"setup_language"`
 	SetupLanguageHint  string `toml:"setup_language_hint"`
 	SetupTokenTitle    string `toml:"setup_token_title"`
 	SetupTokenGuide    string `toml:"setup_token_guide"`
 	SetupBrowserFailed string `toml:"setup_browser_failed"`
+	SetupComplete      string `toml:"setup_complete"`
 
 	ConfigProtectTokenFlag string `toml:"config_protect_token_flag"`
 	ConfigTokenProtected   string `toml:"config_token_protected"`

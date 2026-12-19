@@ -76,6 +76,19 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 		return configError(p.messages, path, err)
 	}
 
+	intro := p.messages.SetupIntro
+
+	switch {
+	case !needsLanguage:
+		intro = p.messages.SetupIntroToken
+	case !needsToken:
+		intro = p.messages.SetupIntroLanguage
+	}
+
+	if err := showSetupText(cmd, p.messages, p.messages.SetupTitle+"\n"+intro); err != nil {
+		return err
+	}
+
 	var language, token string
 
 	if needsLanguage {
@@ -120,7 +133,7 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 		return configError(p.messages, path, err)
 	}
 
-	return showSetupText(cmd, p.messages, p.messages.ConfigSaved)
+	return showSetupText(cmd, p.messages, p.messages.SetupComplete)
 }
 
 func guideTokenCreation(cmd *cobra.Command, messages i18n.Messages, apiURL string) error {

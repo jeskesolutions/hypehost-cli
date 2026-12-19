@@ -66,7 +66,11 @@ hypehost-cli me
 
 ## primeiro acesso
 
-Na primeira execução em um terminal, o assistente pede o idioma e ajuda a configurar a autenticação. Quando precisar de um token, ele abre a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens). Crie um token de acesso pessoal, selecione as permissões que você vai usar e cole o token no prompt oculto.
+Na primeira execução em um terminal, o CLI mostra **configuração inicial** e orienta você pelos passos que faltam.
+
+1. Escolha o idioma com as setas e pressione `enter`.
+2. Quando o CLI abrir a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens), crie um token com as permissões que você vai usar e copie-o.
+3. Cole o token no prompt oculto do terminal e pressione `enter` para concluir.
 
 ## comandos
 

@@ -17,8 +17,9 @@ func TestConfigStoresEncryptedToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Update(t.Context(), path, func(settings *Settings) {
+	if _, err := Update(t.Context(), path, func(settings *Settings) error {
 		settings.EncryptedToken = encrypted
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,9 +56,15 @@ func TestConfigStoresEncryptedToken(t *testing.T) {
 
 func TestConcurrentConfigUpdatesKeepBothChanges(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	changes := []func(*Settings){
-		func(settings *Settings) { settings.URL = "https://api.example.test/client" },
-		func(settings *Settings) { settings.ReturnType = "yaml" },
+	changes := []func(*Settings) error{
+		func(settings *Settings) error {
+			settings.URL = "https://api.example.test/client"
+			return nil
+		},
+		func(settings *Settings) error {
+			settings.ReturnType = "yaml"
+			return nil
+		},
 	}
 	errs := make(chan error, len(changes))
 	for _, change := range changes {

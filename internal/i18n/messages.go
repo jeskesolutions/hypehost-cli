@@ -84,6 +84,11 @@ type Messages struct {
 	SetupTokenGuide    string `toml:"setup_token_guide"`
 	SetupBrowserFailed string `toml:"setup_browser_failed"`
 
+	ConfigProtectTokenFlag string `toml:"config_protect_token_flag"`
+	ConfigTokenProtected   string `toml:"config_token_protected"`
+	ConfigTokenChanged     string `toml:"config_token_changed"`
+	UnlockPrompt           string `toml:"unlock_prompt"`
+
 	APIArgumentCount    string `toml:"api_argument_count"`
 	APIPathParameter    string `toml:"api_path_parameter"`
 	APILoading          string `toml:"api_loading"`

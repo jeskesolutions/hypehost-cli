@@ -17,7 +17,6 @@ type preparedCommand struct {
 	settings config.Settings
 	messages i18n.Messages
 	format   string
-	token    string
 }
 
 func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand, error) {
@@ -34,17 +33,25 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 	interactive := isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
 	machineRequested := format != "" && cmd.Flags().Changed("return")
 	needsLanguage := i18n.ConfiguredLocale(settings.Language) == ""
-	needsToken := envAPIToken() == "" && settings.EncryptedToken == ""
+	needsToken := envAPIToken() == "" && !settings.HasToken()
 	setup := interactive && !machineRequested && (needsLanguage || needsToken)
 
-	if !cmd.HasParent() && format == "" && !setup {
-		return prepared, showBanner(cmd, cmd.OutOrStdout(), messages, false)
+	root := !cmd.HasParent()
+	if root && format == "" && !setup {
+		err = showBanner(cmd, cmd.OutOrStdout(), messages, false)
+	} else {
+		err = showCommandBanner(cmd, messages, format != "")
 	}
-	if err := showCommandBanner(cmd, messages, format != ""); err != nil {
+	if err != nil {
 		return preparedCommand{}, err
 	}
 	if setup {
 		if err := prepared.setup(cmd, needsLanguage, needsToken); err != nil {
+			return preparedCommand{}, err
+		}
+	}
+	if root && interactive && !machineRequested && prepared.settings.EncryptedToken != "" {
+		if _, err := prepared.tokenForCommand(cmd); err != nil {
 			return preparedCommand{}, err
 		}
 	}
@@ -56,7 +63,7 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 	if err != nil {
 		return errors.New(p.messages.ConfigPathFailed)
 	}
-	var language, encrypted string
+	var language, token string
 	if needsLanguage {
 		language, err = chooseLanguage(cmd, p.messages)
 		if err != nil {
@@ -71,18 +78,19 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 		if err := guideTokenCreation(cmd, p.messages, p.settings.APIURL()); err != nil {
 			return err
 		}
-		p.token, encrypted, err = tokenForConfig(cmd, p.messages)
+		token, err = readTokenForConfig(cmd, p.messages)
 		if err != nil {
 			return err
 		}
 	}
-	_, err = config.Update(cmd.Context(), path, func(settings *config.Settings) {
+	p.settings, err = config.Update(cmd.Context(), path, func(settings *config.Settings) error {
 		if language != "" {
 			settings.Language = language
 		}
-		if encrypted != "" {
-			settings.EncryptedToken = encrypted
+		if token != "" && !settings.HasToken() {
+			settings.Token = token
 		}
+		return nil
 	})
 	if errors.Is(err, config.ErrReadConfig) {
 		return fmt.Errorf(p.messages.ConfigReadFailed, path)

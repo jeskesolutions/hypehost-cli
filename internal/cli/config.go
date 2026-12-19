@@ -14,6 +14,8 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 )
 
+var errTokenChanged = errors.New("saved token changed before update")
+
 func readUserConfig(messages i18n.Messages) (config.Settings, error) {
 	// The configuration is optional for commands that can run from defaults
 	// and environment variables, even when there is no user config directory.
@@ -55,7 +57,7 @@ func newConfigCommand(messages i18n.Messages) *cobra.Command {
 
 func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 	var url, returnType, language string
-	var saveToken bool
+	var saveToken, protectToken bool
 	cmd := &cobra.Command{
 		Use:   "set",
 		Short: messages.ConfigSetHelp,
@@ -99,15 +101,29 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 			if err := showCommandBanner(cmd, messages, format != ""); err != nil {
 				return err
 			}
-			var encrypted string
-			if saveToken {
-				_, encrypted, err = tokenForConfig(cmd, messages)
+			protected := settings.EncryptedToken != ""
+			protect := protected
+			if cmd.Flags().Changed("protect-token") {
+				protect = protectToken
+			}
+			updateToken := saveToken || protect != protected
+			var token, encrypted string
+			if updateToken {
+				token, encrypted, err = tokenForStorage(cmd, messages, settings, saveToken, protect)
 				if err != nil {
 					return err
 				}
 			}
 
-			settings, err = config.Update(cmd.Context(), path, func(settings *config.Settings) {
+			previous := settings
+			settings, err = config.Update(cmd.Context(), path, func(settings *config.Settings) error {
+				if updateToken {
+					if settings.Token != previous.Token || settings.EncryptedToken != previous.EncryptedToken {
+						return errTokenChanged
+					}
+					settings.Token = token
+					settings.EncryptedToken = encrypted
+				}
 				if setURL {
 					settings.URL = url
 				}
@@ -117,12 +133,13 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 				if setLanguage {
 					settings.Language = locale
 				}
-				if saveToken {
-					settings.EncryptedToken = encrypted
-				}
+				return nil
 			})
 			if errors.Is(err, config.ErrReadConfig) {
 				return fmt.Errorf(messages.ConfigReadFailed, path)
+			}
+			if errors.Is(err, errTokenChanged) {
+				return errors.New(messages.ConfigTokenChanged)
 			}
 			if err != nil {
 				return fmt.Errorf(messages.ConfigSaveFailed, path)
@@ -134,20 +151,42 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 	cmd.Flags().StringVar(&returnType, "return-type", "", messages.ConfigReturnFlag)
 	cmd.Flags().StringVar(&language, "language", "", messages.ConfigLanguageFlag)
 	cmd.Flags().BoolVar(&saveToken, "token", false, messages.ConfigTokenFlag)
+	cmd.Flags().BoolVar(&protectToken, "protect-token", false, messages.ConfigProtectTokenFlag)
 	return cmd
 }
 
-func tokenForConfig(cmd *cobra.Command, messages i18n.Messages) (token, encrypted string, err error) {
-	token = envAPIToken()
+func readTokenForConfig(cmd *cobra.Command, messages i18n.Messages) (string, error) {
+	if token := envAPIToken(); token != "" {
+		return token, nil
+	}
+	values, err := promptSecrets(cmd, messages, messages.TokenRequired, messages.TokenPrompt)
+	if err != nil {
+		return "", err
+	}
+	token := strings.TrimSpace(values[0])
 	if token == "" {
-		values, err := promptSecrets(cmd, messages, messages.TokenRequired, messages.TokenPrompt)
-		if err != nil {
-			return "", "", err
-		}
-		token = strings.TrimSpace(values[0])
-		if token == "" {
-			return "", "", errors.New(messages.TokenRequired)
-		}
+		return "", errors.New(messages.TokenRequired)
+	}
+	return token, nil
+}
+
+func tokenForStorage(
+	cmd *cobra.Command,
+	messages i18n.Messages,
+	settings config.Settings,
+	replaceToken, protect bool,
+) (plain, encrypted string, err error) {
+	var token string
+	if replaceToken || !settings.HasToken() {
+		token, err = readTokenForConfig(cmd, messages)
+	} else {
+		token, err = savedAPIToken(cmd, settings, messages)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if !protect {
+		return token, "", nil
 	}
 	passphrase := os.Getenv(passphraseEnv)
 	if passphrase == "" {
@@ -164,15 +203,16 @@ func tokenForConfig(cmd *cobra.Command, messages i18n.Messages) (token, encrypte
 	if err != nil {
 		return "", "", errors.New(messages.EncryptFailed)
 	}
-	return token, encrypted, nil
+	return "", encrypted, nil
 }
 
 type configSummary struct {
-	Path       string `json:"path"`
-	URL        string `json:"url"`
-	ReturnType string `json:"return_type"`
-	Language   string `json:"language,omitempty"`
-	TokenSaved bool   `json:"token_saved"`
+	Path           string `json:"path"`
+	URL            string `json:"url"`
+	ReturnType     string `json:"return_type"`
+	Language       string `json:"language,omitempty"`
+	TokenSaved     bool   `json:"token_saved"`
+	TokenProtected bool   `json:"token_protected"`
 }
 
 func configReturnFormat(cmd *cobra.Command, savedFormat string, messages i18n.Messages) (string, error) {
@@ -191,11 +231,12 @@ func showConfig(
 	format string,
 ) error {
 	summary := configSummary{
-		Path:       path,
-		URL:        settings.URL,
-		ReturnType: settings.ReturnType,
-		Language:   settings.Language,
-		TokenSaved: settings.EncryptedToken != "",
+		Path:           path,
+		URL:            settings.URL,
+		ReturnType:     settings.ReturnType,
+		Language:       settings.Language,
+		TokenSaved:     settings.HasToken(),
+		TokenProtected: settings.EncryptedToken != "",
 	}
 	if format != "" {
 		return writeStructured(cmd.OutOrStdout(), format, summary, messages)
@@ -215,9 +256,12 @@ func showConfig(
 		if summary.Language != "" {
 			lines = append(lines, "  "+messages.ConfigLanguage+"  "+displayString(summary.Language))
 		}
-		if summary.TokenSaved {
+		switch {
+		case summary.TokenProtected:
+			lines = append(lines, "  "+messages.ConfigTokenProtected)
+		case summary.TokenSaved:
 			lines = append(lines, "  "+messages.ConfigTokenSaved)
-		} else {
+		default:
 			lines = append(lines, "  "+messages.ConfigTokenAbsent)
 		}
 		return strings.Join(lines, "\n"), nil

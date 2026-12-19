@@ -81,7 +81,7 @@ cd hypehost-cli
 go run .
 ```
 
-Em um terminal, o assistente pede o idioma e o token conforme necessário. Quando falta o token, ele abre a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens) no navegador. Crie um token de acesso pessoal, escolha as permissões de que precisa e cole o token no prompt oculto. A senha escolhida no assistente protege o token salvo com AES-256-GCM.
+Em um terminal, o assistente pede o idioma e o token conforme necessário. Quando falta o token, ele abre a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens) no navegador. Crie um token de acesso pessoal, escolha as permissões de que precisa e cole o token no prompt oculto.
 
 Para gerar um executável e consultar o perfil, use o bloco correspondente ao seu sistema.
 
@@ -105,7 +105,8 @@ go build -o hypehost-cli.exe .
 | --- | --- |
 | `go run . me` | Consulta o nome, o e-mail e os dados disponíveis para as permissões do token. |
 | `go run . config` | Mostra o caminho do arquivo e as preferências salvas. |
-| `go run . config set --token` | Salva ou atualiza o token criptografado. |
+| `go run . config set --token` | Salva ou atualiza o token. |
+| `go run . config set --protect-token` | Protege o token com senha. |
 | `go run . --help` | Lista os comandos e as opções disponíveis. |
 
 Os comandos abaixo correspondem ao catálogo da API v1. A disponibilidade de cada rota e as permissões exigidas dependem da instância da API e do token.
@@ -161,12 +162,24 @@ go run . config set --url https://app.hypehost.com.br/api/client --language pt-B
 
 Os idiomas disponíveis são português brasileiro (`pt-BR`), espanhol (`es`) e inglês (`en`). A flag `--return` prevalece sobre o formato salvo.
 
+### token da API
+
+Por padrão, o token é gravado em texto simples no campo `token` de `config.toml`. Para proteger um token já salvo, execute o comando abaixo e confirme a senha no prompt oculto.
+
+```sh
+go run . config set --protect-token
+```
+
+Para salvar um novo token com proteção, use `go run . config set --token --protect-token`. O token protegido é gravado em `token_encrypted` com AES-256-GCM. Ao abrir o CLI em um terminal ou executar um comando da API, informe a senha para desbloqueá-lo em memória durante aquela execução.
+
+O CLI também reconhece tokens protegidos por versões anteriores. Para voltar ao armazenamento em texto simples, use `go run . config set --protect-token=false` e informe a senha atual.
+
 | Variável | Uso |
 | --- | --- |
 | `HYPEHOST_API_URL` | Sobrescreve a URL base salva da API. |
 | `HYPEHOST_API_TOKEN` | Fornece um token bearer e tem prioridade sobre o token salvo. |
 | `HYPEHOST_LANG` | Sobrescreve o idioma salvo. |
-| `HYPEHOST_CONFIG_PASSPHRASE` | Fornece a senha de criptografia em execuções automatizadas. |
+| `HYPEHOST_CONFIG_PASSPHRASE` | Fornece a senha para proteger ou desbloquear o token em execuções automatizadas. |
 | `HYPEHOST_DEBUG_LOG` | Define o arquivo de diagnóstico HTTP com método, rota, status, duração e resultado. |
 
 ## desenvolvimento

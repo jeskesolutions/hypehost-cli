@@ -20,7 +20,12 @@ type Settings struct {
 	URL            string `toml:"url"`
 	ReturnType     string `toml:"return_type"`
 	Language       string `toml:"language,omitempty"`
+	Token          string `toml:"token,omitempty"`
 	EncryptedToken string `toml:"token_encrypted,omitempty"`
+}
+
+func (s Settings) HasToken() bool {
+	return s.Token != "" || s.EncryptedToken != ""
 }
 
 func Path() (string, error) {
@@ -60,7 +65,7 @@ func ValidReturnType(value string) bool {
 
 // Update serializes read-modify-write operations so concurrent updates can
 // change different fields without overwriting each other's changes.
-func Update(ctx context.Context, path string, change func(*Settings)) (Settings, error) {
+func Update(ctx context.Context, path string, change func(*Settings) error) (Settings, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return Settings{}, err
 	}
@@ -78,7 +83,9 @@ func Update(ctx context.Context, path string, change func(*Settings)) (Settings,
 	if err != nil {
 		return Settings{}, err
 	}
-	change(&settings)
+	if err := change(&settings); err != nil {
+		return Settings{}, err
+	}
 	if err := replaceFile(path, settings); err != nil {
 		return Settings{}, err
 	}

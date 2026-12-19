@@ -22,23 +22,22 @@ func envAPIToken() string {
 }
 
 func (p preparedCommand) tokenForCommand(cmd *cobra.Command) (string, error) {
-	if p.token != "" {
-		return p.token, nil
-	}
-	return apiToken(cmd, p.settings, p.messages)
-}
-
-func apiToken(cmd *cobra.Command, settings config.Settings, messages i18n.Messages) (string, error) {
-	token := envAPIToken()
-	if token != "" {
+	if token := envAPIToken(); token != "" {
 		return token, nil
 	}
+	return savedAPIToken(cmd, p.settings, p.messages)
+}
+
+func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.Messages) (string, error) {
 	if settings.EncryptedToken == "" {
-		return "", errors.New(messages.MissingToken)
+		if settings.Token == "" {
+			return "", errors.New(messages.MissingToken)
+		}
+		return settings.Token, nil
 	}
 	passphrase := os.Getenv(passphraseEnv)
 	if passphrase == "" {
-		values, err := promptSecrets(cmd, messages, messages.PassphraseRequired, messages.PassphrasePrompt)
+		values, err := promptSecrets(cmd, messages, messages.PassphraseRequired, messages.UnlockPrompt)
 		if err != nil {
 			return "", err
 		}

@@ -264,6 +264,64 @@ func TestEndpointOutput(t *testing.T) {
 	}
 }
 
+func TestEndpointQuantityOutput(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	cases := []struct {
+		command    string
+		response   string
+		quantities []string
+		number     string
+	}{
+		{
+			command:    "cloud volumes a1b2c3d4",
+			response:   `{"data":[{"name":"scsi0","size_bytes":85899345920},{"name":"scsi1","size_bytes":null}]}`,
+			quantities: []string{"size  80 GiB", "size bytes  null"},
+			number:     "85899345920",
+		},
+		{
+			command: "cloud metrics a1b2c3d4",
+			response: `{"data":[{"network_in_bytes_per_second":1250000,"network_out_bytes_per_second":0,
+				"disk_read_bytes_per_second":2500.5,"network_capacity_bits_per_second":1000000000,"received_bits":8000}]}`,
+			quantities: []string{
+				"network in  10 Mbit/s",
+				"network out  0 bit/s",
+				"disk read  2.5 kB/s",
+				"network capacity  1 Gbit/s",
+				"received  8 kbit",
+			},
+			number: "1250000",
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.command, func(t *testing.T) {
+			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader(test.response)),
+				}, nil
+			})
+			output, err := executeAPICommand(t, messages, test.command, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, quantity := range test.quantities {
+				if !strings.Contains(output, quantity) {
+					t.Errorf("expected %q in terminal output:\n%s", quantity, output)
+				}
+			}
+			for _, format := range []string{"json", "yaml", "toml"} {
+				output, err := executeAPICommand(t, messages, test.command+" --return "+format, "")
+				if err != nil || !strings.Contains(output, test.number) {
+					t.Fatalf("expected original number in %s output, got %q (%v)", format, output, err)
+				}
+				if format == "json" && !sameJSON(output, test.response) {
+					t.Errorf("JSON output changed the API data: %s", output)
+				}
+			}
+		})
+	}
+}
+
 func TestEndpointInputErrors(t *testing.T) {
 	messages := testAPIEnvironment(t)
 	http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {

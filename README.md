@@ -156,6 +156,8 @@ go run . cloud backups restore a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee --c
 
 Use `--return` para escolher o formato de uma execução. O formato `text` mostra o banner e a resposta no terminal. Em JSON, YAML ou TOML, stdout contém apenas o documento, pronto para ser redirecionado ou usado em um pipe. Em TOML, listas na raiz ficam sob `data` e campos `null` são omitidos.
 
+No terminal, tamanhos em bytes aparecem em unidades como `80 GiB`, taxas de disco em `kB/s` e taxas de rede em `Mbit/s`. Os formatos estruturados usam os valores numéricos da API.
+
 ```sh
 go run . me --return json
 go run . me --return yaml

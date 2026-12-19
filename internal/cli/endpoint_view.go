@@ -3,8 +3,12 @@ package cli
 import (
 	"encoding/json"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/dustin/go-humanize"
 )
 
 func endpointText(title string, response json.RawMessage, styled bool) string {
@@ -14,7 +18,9 @@ func endpointText(title string, response json.RawMessage, styled bool) string {
 	return text.String()
 }
 
-func writeEndpointValue(text *strings.Builder, indent, label string, value json.RawMessage, styled bool) {
+func writeEndpointValue(text *strings.Builder, indent, field string, value json.RawMessage, styled bool) {
+	name, quantity := endpointQuantity(field, value)
+	label := endpointFieldLabel(name)
 	if label != "" {
 		text.WriteString("\n" + indent)
 		if styled {
@@ -27,7 +33,7 @@ func writeEndpointValue(text *strings.Builder, indent, label string, value json.
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(value, &fields) == nil && len(fields) > 0 {
 			for _, key := range slices.Sorted(maps.Keys(fields)) {
-				writeEndpointValue(text, indent, endpointFieldLabel(key), fields[key], styled)
+				writeEndpointValue(text, indent, key, fields[key], styled)
 			}
 			return
 		}
@@ -46,7 +52,42 @@ func writeEndpointValue(text *strings.Builder, indent, label string, value json.
 	} else {
 		text.WriteString("  ")
 	}
-	text.WriteString(displayValue(value))
+	if quantity == "" {
+		quantity = displayValue(value)
+	}
+	text.WriteString(quantity)
+}
+
+func endpointQuantity(field string, value json.RawMessage) (string, string) {
+	if name, ok := strings.CutSuffix(field, "_bytes"); ok {
+		if size, err := strconv.ParseUint(string(value), 10, 64); err == nil {
+			return name, humanize.IBytes(size)
+		}
+		return field, ""
+	}
+
+	var suffix, unit string
+	multiplier := 1.0
+	switch {
+	case strings.HasSuffix(field, "_bytes_per_second"):
+		suffix, unit = "_bytes_per_second", "B/s"
+		if strings.HasPrefix(field, "network_") {
+			const bitsPerByte = 8
+			unit, multiplier = "bit/s", bitsPerByte
+		}
+	case strings.HasSuffix(field, "_bits_per_second"):
+		suffix, unit = "_bits_per_second", "bit/s"
+	case strings.HasSuffix(field, "_bits"):
+		suffix, unit = "_bits", "bit"
+	default:
+		return field, ""
+	}
+	amount, err := strconv.ParseFloat(string(value), 64)
+	amount *= multiplier
+	if err != nil || amount < 0 || math.IsInf(amount, 0) || math.IsNaN(amount) {
+		return field, ""
+	}
+	return strings.TrimSuffix(field, suffix), humanize.SIWithDigits(amount, 2, unit)
 }
 
 func endpointFieldLabel(key string) string {

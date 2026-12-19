@@ -12,6 +12,7 @@ gen
 #
 # Binaries for programs and plugins
 /hypehost-cli
+/dist/
 *.exe
 *.exe~
 *.dll

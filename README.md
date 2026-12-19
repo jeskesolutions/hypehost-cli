@@ -15,11 +15,63 @@
 
 <p align="center">
   <a href="https://go.dev/dl/"><img src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27 ou mais recente"></a>
-  <img src="https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows-171F31" alt="Linux e Windows">
+  <img src="https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows%20%7C%20FreeBSD-171F31" alt="Linux, Windows e FreeBSD">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-171F31" alt="Licença Apache 2.0"></a>
 </p>
 
-## primeiros passos
+O CLI tem **zero telemetria**. O diagnóstico HTTP é opcional e fica no arquivo local indicado em `HYPEHOST_DEBUG_LOG`.
+
+## instalação
+
+Os instaladores baixam o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verificam seu SHA-256 antes de instalá-lo.
+
+### linux e freebsd
+
+Use curl ou wget.
+
+```sh
+curl -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh -o install.sh && sh install.sh
+```
+
+```sh
+wget -qO install.sh https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh && sh install.sh
+```
+
+No freebsd, também é possível usar `fetch` para baixar o instalador.
+
+```sh
+fetch -o install.sh https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh && sh install.sh
+```
+
+O executável fica em `~/.local/bin`. Inclua o diretório no `PATH` da sessão para rodar o comando pelo nome.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+hypehost-cli
+```
+
+### windows · powershell
+
+Baixe o instalador com `curl.exe` ou, se estiver instalado, `wget.exe`.
+
+```powershell
+curl.exe -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.ps1 -o install.ps1
+```
+
+```powershell
+wget.exe -qO install.ps1 https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.ps1
+```
+
+Execute o instalador e abra o CLI.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+& "$env:LOCALAPPDATA\hypehost-cli\bin\hypehost-cli.exe"
+```
+
+Use `HYPEHOST_VERSION` com uma tag publicada, como `v0.1.0`, para escolher a versão e `HYPEHOST_INSTALL_DIR` para escolher o diretório de instalação. No powershell, também é possível passar `-Version` e `-InstallDir`. Para baixar o instalador de uma tag específica, use `/releases/download/<tag>/` na URL.
+
+### instalação a partir do código
 
 Instale o [Go 1.27 ou mais recente](https://go.dev/dl/), clone o repositório e execute o CLI.
 
@@ -33,7 +85,7 @@ Em um terminal, o assistente pede o idioma e o token conforme necessário. Quand
 
 Para gerar um executável e consultar o perfil, use o bloco correspondente ao seu sistema.
 
-**linux**
+**linux e freebsd**
 
 ```sh
 go build -o hypehost-cli .
@@ -101,7 +153,7 @@ go run . me --return toml
 
 ## configuração
 
-O CLI salva as preferências em `~/.config/hypehost-cli/config.toml` no linux, respeitando `XDG_CONFIG_HOME`, e em `%APPDATA%\hypehost-cli\config.toml` no windows.
+O CLI salva as preferências em `~/.config/hypehost-cli/config.toml` no linux e no freebsd, respeitando `XDG_CONFIG_HOME`, e em `%APPDATA%\hypehost-cli\config.toml` no windows.
 
 ```sh
 go run . config set --url https://app.hypehost.com.br/api/client --language pt-BR --return-type text
@@ -126,6 +178,8 @@ go test ./...
 ```
 
 Os catálogos de tradução ficam em [`internal/i18n/locales`](internal/i18n/locales) e são embutidos no executável. As orientações de trabalho ficam no [`AGENTS.md`](AGENTS.md).
+
+O [workflow de CI](.github/workflows/ci.yml) roda testes no linux e no windows, verifica o código e gera os binários das seis combinações de sistema e arquitetura. Ao enviar uma tag como `v0.1.0`, o [workflow de release](.github/workflows/release.yml) publica os binários, instaladores, licença e `checksums.txt`. Tags com sufixo, como `v0.1.0-rc.1`, geram pré-releases.
 
 ## licença
 

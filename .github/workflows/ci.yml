@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            test-flags: -race
+          - os: windows-latest
+            test-flags: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ${{ matrix.test-flags }} -shuffle=on ./...
+      - name: validate the windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'install.ps1'), [ref]$tokens, [ref]$errors
+          )
+          if ($errors) { throw ($errors -join "`n") }
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+      - run: shellcheck install.sh
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: build release assets
+        shell: bash
+        run: |
+          mkdir dist
+          for os in linux windows freebsd; do
+            for arch in amd64 arm64; do
+              asset="hypehost-cli_${os}_${arch}"
+              if [[ "$os" == windows ]]; then
+                asset="$asset.exe"
+              fi
+              CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
+                go build -mod=readonly -trimpath -ldflags='-s -w' -o "dist/$asset" .
+            done
+          done
+          cp install.sh install.ps1 LICENSE dist/
+          cd dist
+          sha256sum hypehost-cli_* install.sh install.ps1 LICENSE > checksums.txt
+          sha256sum --check checksums.txt
+      - name: scan release binaries
+        shell: bash
+        run: |
+          for asset in dist/hypehost-cli_*; do
+            printf 'scanning %s\n' "$asset"
+            go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 -mode=binary "$asset"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hypehost-cli
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

@@ -26,6 +26,15 @@ const (
 	ErrOutput          Kind = "could not produce output"
 	ErrDebugLog        Kind = "could not open debug log"
 	ErrTranslation     Kind = "could not load translations"
+
+	ErrUpdateNoRelease  Kind = "no stable release is available"
+	ErrUpdateCheck      Kind = "could not check for updates"
+	ErrUpdateAsset      Kind = "no update binary for this platform"
+	ErrUpdateDownload   Kind = "could not download the update"
+	ErrUpdateChecksum   Kind = "could not verify the update checksum"
+	ErrUpdateProvenance Kind = "could not verify update provenance"
+	ErrUpdateBusy       Kind = "another update is in progress"
+	ErrUpdateInstall    Kind = "could not replace the executable"
 )
 
 // Error returns the category's default display text.

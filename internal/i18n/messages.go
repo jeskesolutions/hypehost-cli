@@ -95,6 +95,20 @@ type Messages struct {
 	SetupBrowserFailed string `toml:"setup_browser_failed"`
 	SetupComplete      string `toml:"setup_complete"`
 
+	UpdateHelp             string `toml:"update_help"`
+	UpdateLoading          string `toml:"update_loading"`
+	UpdateCurrent          string `toml:"update_current"`
+	UpdateApplied          string `toml:"update_applied"`
+	UpdateNoRelease        string `toml:"update_no_release"`
+	UpdateCheckFailed      string `toml:"update_check_failed"`
+	UpdateAssetMissing     string `toml:"update_asset_missing"`
+	UpdateDownloadFailed   string `toml:"update_download_failed"`
+	UpdateChecksumFailed   string `toml:"update_checksum_failed"`
+	UpdateProvenanceFailed string `toml:"update_provenance_failed"`
+	UpdateVerifyOption     string `toml:"update_verify_option"`
+	UpdateBusy             string `toml:"update_busy"`
+	UpdateInstallFailed    string `toml:"update_install_failed"`
+
 	ConfigProtectTokenFlag string `toml:"config_protect_token_flag"`
 	ConfigTokenProtected   string `toml:"config_token_protected"`
 	ConfigTokenChanged     string `toml:"config_token_changed"`

@@ -64,6 +64,18 @@ $env:Path = "$env:LOCALAPPDATA\hypehost-cli\bin;$env:Path"
 hypehost-cli me
 ```
 
+## atualização
+
+Execute o comando abaixo para atualizar o binário instalado para a última release estável.
+
+```sh
+hypehost-cli update
+```
+
+O comando usa a release pública do GitHub e verifica o SHA-256 do binário antes de instalá-lo. Você pode executá-lo antes da configuração inicial. Use `--return json` para consultar o resultado em automações.
+
+Para exigir também a atestação da CI, autentique-se no [GitHub CLI](https://cli.github.com/) e use `HYPEHOST_VERIFY_PROVENANCE=1 hypehost-cli update` no Linux e no FreeBSD. No PowerShell, defina `$env:HYPEHOST_VERIFY_PROVENANCE = '1'` antes de rodar `hypehost-cli update`. No Windows, o executável anterior pode ficar em `hypehost-cli.exe.update-backup` até a próxima substituição.
+
 ## primeiro acesso
 
 Na primeira execução em um terminal, o CLI mostra **configuração inicial** e orienta você pelos passos que faltam.

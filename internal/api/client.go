@@ -41,7 +41,7 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 	return &Client{
 		baseURL:   endpoint,
 		token:     token,
-		userAgent: cliUserAgent(),
+		userAgent: UserAgent(),
 		http: &http.Client{
 			Timeout: 15 * time.Second,
 			// Keep credentials scoped to the configured URL. DoJSON
@@ -54,7 +54,8 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 	}, nil
 }
 
-func cliUserAgent() string {
+// Version returns the release tag, module version, or dev for a local build.
+func Version() string {
 	version := releaseVersion
 
 	if version == "" {
@@ -67,7 +68,12 @@ func cliUserAgent() string {
 		version = "dev"
 	}
 
-	return "HypeHost-CLI/" + strings.TrimPrefix(version, "v")
+	return version
+}
+
+// UserAgent identifies the CLI and its version in HTTP requests.
+func UserAgent() string {
+	return "HypeHost-CLI/" + strings.TrimPrefix(Version(), "v")
 }
 
 // ParseBaseURL parses an absolute base URL with an HTTP or HTTPS scheme.

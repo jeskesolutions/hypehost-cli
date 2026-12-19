@@ -31,6 +31,7 @@ func TestCommandBanner(t *testing.T) {
 		{name: "config", args: []string{"config"}, want: messages.ConfigTitle},
 		{name: "config set", args: []string{"config", "set"}, want: messages.ConfigSaved},
 		{name: "help flag", args: []string{"me", "--help"}, want: messages.ProfileHelp},
+		{name: "update help", args: []string{"update", "--help"}, want: messages.UpdateHelp},
 		{name: "help command", args: []string{"help", "me"}, want: messages.ProfileHelp},
 	}
 

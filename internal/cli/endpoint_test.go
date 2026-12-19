@@ -1,0 +1,305 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+)
+
+type apiTestTransport func(*http.Request) (*http.Response, error)
+
+func (send apiTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return send(req)
+}
+
+func testAPIEnvironment(t *testing.T) i18n.Messages {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("APPDATA", dir)
+	t.Setenv("HYPEHOST_LANG", "en")
+	t.Setenv("HYPEHOST_API_TOKEN", "test-token")
+	t.Setenv("HYPEHOST_API_URL", "https://example.invalid/api/client")
+	t.Setenv("HYPEHOST_DEBUG_LOG", "")
+	transport := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	messages, err := i18n.Current("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return messages
+}
+
+func executeAPICommand(t *testing.T, messages i18n.Messages, args, input string) (string, error) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	cmd := newRootCommand(messages)
+	cmd.SetArgs(strings.Fields(args))
+	cmd.SetIn(strings.NewReader(input))
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	err := cmd.ExecuteContext(t.Context())
+	if stderr.Len() != 0 {
+		t.Errorf("unexpected stderr: %q", stderr.String())
+	}
+	return stdout.String(), err
+}
+
+func TestAPICatalogCommands(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	const (
+		notification = "48c4cadc-861d-4d1c-95c4-eb64598fd746"
+		rule         = "3f791797-0273-4093-8721-adb1ecf92015"
+		backup       = "a8cc40c7-95c9-4a48-a644-2417be79ceee"
+		restore      = "bb629751-08a9-44ce-be29-428f0d7fde16"
+		cloud        = "v1/services/cloud"
+		service      = cloud + "/a1b2c3d4"
+		baremetal    = "v1/services/baremetal"
+		metalService = baremetal + "/b2c3d4e5"
+		reply        = `{"data":[{"status":"active"}]}`
+	)
+	cases := []struct {
+		args    string
+		request string
+		input   string
+		body    string
+	}{
+		{args: "notifications list", request: "GET v1/notifications"},
+		{args: "notifications read " + notification, request: "POST v1/notifications/" + notification + "/read"},
+		{args: "notifications read-all", request: "POST v1/notifications/read-all"},
+		{args: "cloud list --page 2 --per-page 30", request: "GET " + cloud + "?page=2&per_page=30"},
+		{args: "cloud show a1b2c3d4", request: "GET " + service},
+		{args: "cloud power a1b2c3d4 --action restart", request: "POST " + service + "/power", body: `{"action":"restart"}`},
+		{args: "cloud hostname a1b2c3d4 --hostname cloud-web-01", request: "POST " + service + "/hostname", body: `{"hostname":"cloud-web-01"}`},
+		{args: "cloud volumes a1b2c3d4", request: "GET " + service + "/volumes"},
+		{args: "cloud activities a1b2c3d4 --page 2", request: "GET " + service + "/activities?page=2"},
+		{args: "cloud resources a1b2c3d4", request: "GET " + service + "/resources"},
+		{args: "cloud metrics a1b2c3d4 --timeframe week", request: "GET " + service + "/metrics?timeframe=week"},
+		{args: "cloud network show a1b2c3d4", request: "GET " + service + "/network"},
+		{args: "cloud network primary a1b2c3d4 --ip 192.0.2.10", request: "POST " + service + "/network/primary", body: `{"ip":"192.0.2.10"}`},
+		{
+			args:    "cloud network reverse a1b2c3d4 --ip 192.0.2.10 --reverse-dns cloud-01.example.com",
+			request: "POST " + service + "/network/reverse",
+			body:    `{"ip":"192.0.2.10","reverse_dns":"cloud-01.example.com"}`,
+		},
+		{args: "cloud network bgp a1b2c3d4", request: "GET " + service + "/bgp"},
+		{args: "cloud access show a1b2c3d4", request: "GET " + service + "/access"},
+		{
+			args:    "cloud access password a1b2c3d4 --body-file - --send-password-to-email=false",
+			request: "POST " + service + "/access/password",
+			input:   `{"password":"FakePassw0rd!","password_confirmation":"FakePassw0rd!","send_password_to_email":true}`,
+			body:    `{"password":"FakePassw0rd!","password_confirmation":"FakePassw0rd!","send_password_to_email":false}`,
+		},
+		{args: "cloud access console a1b2c3d4", request: "GET " + service + "/console"},
+		{args: "cloud reinstall options a1b2c3d4", request: "GET " + service + "/reinstall"},
+		{
+			args:    "cloud reinstall run a1b2c3d4 --template-id ubuntu-24-04 --ssh-key-ids key-01,key-02 --body-file -",
+			request: "POST " + service + "/reinstall",
+			input:   `{"password":"FakePassw0rd!","password_confirmation":"FakePassw0rd!"}`,
+			body:    `{"password":"FakePassw0rd!","password_confirmation":"FakePassw0rd!","ssh_key_ids":["key-01","key-02"],"template_id":"ubuntu-24-04"}`,
+		},
+		{args: "cloud firewall show a1b2c3d4", request: "GET " + service + "/firewall"},
+		{
+			args:    "cloud firewall create a1b2c3d4 --type in --action ACCEPT --protocol tcp --dport 443",
+			request: "POST " + service + "/firewall",
+			body:    `{"action":"ACCEPT","dport":"443","protocol":"tcp","type":"in"}`,
+		},
+		{
+			args:    "cloud firewall batch a1b2c3d4 --body-file -",
+			request: "POST " + service + "/firewall/batch",
+			input:   `{"rules":[{"type":"in","action":"ACCEPT","enabled":true}]}`,
+			body:    `{"rules":[{"type":"in","action":"ACCEPT","enabled":true}]}`,
+		},
+		{
+			args:    "cloud firewall options a1b2c3d4 --policy-in DROP --policy-out ACCEPT --enable",
+			request: "POST " + service + "/firewall/options",
+			body:    `{"enable":true,"policy_in":"DROP","policy_out":"ACCEPT"}`,
+		},
+		{
+			args:    "cloud firewall reorder a1b2c3d4 --rules " + rule,
+			request: "POST " + service + "/firewall/reorder",
+			body:    `{"rules":["` + rule + `"]}`,
+		},
+		{
+			args:    "cloud firewall update a1b2c3d4 " + rule + " --type in --action DROP",
+			request: "PATCH " + service + "/firewall/" + rule,
+			body:    `{"action":"DROP","type":"in"}`,
+		},
+		{
+			args:    "cloud firewall toggle a1b2c3d4 " + rule + " --enable=false",
+			request: "POST " + service + "/firewall/" + rule + "/toggle",
+			body:    `{"enable":false}`,
+		},
+		{args: "cloud firewall delete a1b2c3d4 " + rule, request: "DELETE " + service + "/firewall/" + rule},
+		{args: "cloud firewall flush a1b2c3d4", request: "DELETE " + service + "/firewall"},
+		{args: "cloud rescue show a1b2c3d4", request: "GET " + service + "/rescue"},
+		{args: "cloud rescue enable a1b2c3d4", request: "POST " + service + "/rescue/enable"},
+		{args: "cloud rescue disable a1b2c3d4", request: "POST " + service + "/rescue/disable"},
+		{
+			args:    "cloud rescue execute a1b2c3d4 --action-id expand_disk",
+			request: "POST " + service + "/rescue/execute",
+			body:    `{"action_id":"expand_disk"}`,
+		},
+		{args: "cloud backups list a1b2c3d4", request: "GET " + service + "/backups"},
+		{
+			args:    "cloud backups create a1b2c3d4 --notes Before-upgrade",
+			request: "POST " + service + "/backups",
+			body:    `{"notes":"Before-upgrade"}`,
+		},
+		{
+			args:    "cloud backups restore a1b2c3d4 " + backup + " --confirm",
+			request: "POST " + service + "/backups/" + backup + "/restore",
+			body:    `{"confirmed":true}`,
+		},
+		{args: "cloud backups restore-status a1b2c3d4 " + restore, request: "GET " + service + "/backups/restore/" + restore + "/status"},
+		{args: "cloud backups delete a1b2c3d4 " + backup, request: "DELETE " + service + "/backups/" + backup},
+		{args: "baremetal list --per-page 100", request: "GET " + baremetal + "?per_page=100"},
+		{args: "baremetal show b2c3d4e5", request: "GET " + metalService},
+		{args: "baremetal hardware b2c3d4e5", request: "GET " + metalService + "/hardware"},
+		{args: "baremetal network show b2c3d4e5", request: "GET " + metalService + "/network"},
+		{
+			args:    "baremetal network reverse b2c3d4e5 --ip 198.51.100.10 --reverse-dns baremetal-01.example.com",
+			request: "POST " + metalService + "/network/reverse",
+			body:    `{"ip":"198.51.100.10","reverse_dns":"baremetal-01.example.com"}`,
+		},
+		{args: "tickets list", request: "GET v1/tickets"},
+		{args: "tickets show 123", request: "GET v1/tickets/123"},
+	}
+	if len(cases) != len(endpoints) {
+		t.Fatalf("tested %d of %d endpoints", len(cases), len(endpoints))
+	}
+	for _, test := range cases {
+		t.Run(test.args, func(t *testing.T) {
+			calls := 0
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+				request := req.Method + " " + strings.TrimPrefix(req.URL.RequestURI(), "/api/client/")
+				if req.URL.Host != "example.invalid" || request != test.request {
+					t.Errorf("got %q, want %q", request, test.request)
+				}
+				if req.Header.Get("Authorization") != "Bearer test-token" ||
+					!strings.Contains(req.Header.Get("Cache-Control"), "no-store") {
+					t.Errorf("missing authorization or cache directive")
+				}
+				if req.Body != nil {
+					defer func() { _ = req.Body.Close() }()
+					body, err := io.ReadAll(req.Body)
+					if err != nil || !sameJSON(string(body), test.body) || req.Header.Get("Content-Type") != "application/json" {
+						t.Errorf("got body %q, want %q (%v)", body, test.body, err)
+					}
+				} else if test.body != "" {
+					t.Errorf("missing body %s", test.body)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(reply))}, nil
+			})
+
+			output, err := executeAPICommand(t, messages, test.args+" --return json", test.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if calls != 1 || !sameJSON(output, reply) {
+				t.Errorf("got %d requests and output %q", calls, output)
+			}
+		})
+	}
+}
+
+func sameJSON(a, b string) bool {
+	var first, second any
+	return json.Unmarshal([]byte(a), &first) == nil &&
+		json.Unmarshal([]byte(b), &second) == nil && reflect.DeepEqual(first, second)
+}
+
+func TestEndpointOutput(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.Method == http.MethodDelete {
+			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body: io.NopCloser(strings.NewReader(
+				`[{"id":"example-notification","read_at":null,"data":{"title":"test notification"}}]`,
+			)),
+		}, nil
+	})
+	text, err := executeAPICommand(t, messages, "notifications list", "")
+	if err != nil || !strings.HasPrefix(text, logo+"\n") || !strings.Contains(text, "title  test notification") {
+		t.Fatalf("unexpected terminal output: %q (%v)", text, err)
+	}
+	yaml, err := executeAPICommand(t, messages, "notifications list --return yaml", "")
+	if err != nil || !strings.HasPrefix(yaml, "- ") || !strings.Contains(yaml, "test notification") {
+		t.Fatalf("unexpected YAML output: %q (%v)", yaml, err)
+	}
+	tomlOutput, err := executeAPICommand(t, messages, "notifications list --return toml", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document struct {
+		Data []struct{ ID string } `toml:"data"`
+	}
+	if err := toml.Unmarshal([]byte(tomlOutput), &document); err != nil || len(document.Data) != 1 ||
+		document.Data[0].ID != "example-notification" {
+		t.Fatalf("unexpected TOML output: %q (%v)", tomlOutput, err)
+	}
+	output, err := executeAPICommand(t, messages, "cloud firewall flush a1b2c3d4 --return json", "")
+	if err != nil || !sameJSON(output, `{"status":204}`) {
+		t.Fatalf("unexpected HTTP 204 result: %q (%v)", output, err)
+	}
+}
+
+func TestEndpointInputErrors(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+		t.Fatal("invalid input made an HTTP request")
+		return nil, nil
+	})
+	for _, args := range []string{
+		"tickets show 0",
+		"cloud list --per-page 101",
+		"cloud metrics a1b2c3d4 --timeframe forever",
+		"cloud power a1b2c3d4",
+		"cloud power a1b2c3d4 --action boot",
+		"cloud backups restore a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee",
+		"cloud firewall batch a1b2c3d4 --body-file -",
+	} {
+		t.Run(args, func(t *testing.T) {
+			if _, err := executeAPICommand(t, messages, args, `{"rules":[]}`); err == nil {
+				t.Fatal("expected an input error")
+			}
+		})
+	}
+}
+
+func TestAPICommandTranslations(t *testing.T) {
+	for _, locale := range []string{"pt-BR", "es", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			messages, err := i18n.Load(locale)
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := newRootCommand(messages)
+			for _, endpoint := range endpoints {
+				cmd, remaining, err := root.Find(strings.Fields(endpoint.command))
+				if err != nil || len(remaining) != 0 {
+					t.Fatalf("cannot find %q: %v", endpoint.command, err)
+				}
+				for cmd != root {
+					if strings.TrimSpace(cmd.Short) == "" {
+						t.Errorf("missing description for %q", cmd.CommandPath())
+					}
+					cmd = cmd.Parent()
+				}
+			}
+		})
+	}
+}

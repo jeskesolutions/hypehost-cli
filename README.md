@@ -10,7 +10,7 @@
 <h1 align="center">HypeHost CLI</h1>
 
 <p align="center">
-  Consulte sua conta da HypeHost pelo terminal, com saída interativa ou estruturada.
+  Gerencie servidores cloud, consulte bare metal, notificações e tickets da HypeHost pelo terminal.
 </p>
 
 <p align="center">
@@ -56,7 +56,42 @@ go build -o hypehost-cli.exe .
 | `go run . config set --token` | Salva ou atualiza o token criptografado. |
 | `go run . --help` | Lista os comandos e as opções disponíveis. |
 
-Use `--return` para escolher o formato de uma execução. Em JSON, YAML ou TOML, stdout contém apenas o documento, pronto para ser redirecionado ou usado em um pipe. O formato `text` exibe o perfil para leitura no terminal.
+Os comandos abaixo correspondem ao catálogo da API v1. A disponibilidade de cada rota e as permissões exigidas dependem da instância da API e do token.
+
+| Grupo | Subcomandos |
+| --- | --- |
+| `notifications` | `list`, `read`, `read-all` |
+| `cloud` | `list`, `show`, `power`, `hostname`, `volumes`, `activities`, `resources`, `metrics` |
+| `cloud network` | `show`, `primary`, `reverse`, `bgp` |
+| `cloud access` | `show`, `password`, `console` |
+| `cloud reinstall` | `options`, `run` |
+| `cloud firewall` | `show`, `create`, `batch`, `options`, `reorder`, `update`, `toggle`, `delete`, `flush` |
+| `cloud rescue` | `show`, `enable`, `disable`, `execute` |
+| `cloud backups` | `list`, `create`, `restore`, `restore-status`, `delete` |
+| `baremetal` | `list`, `show`, `hardware` |
+| `baremetal network` | `show`, `reverse` |
+| `tickets` | `list`, `show` |
+
+Use `--help` no grupo ou subcomando para consultar os argumentos e as flags. Em comandos com paginação, use `--page` e `--per-page`. Em métricas, `--timeframe` aceita `hour`, `day`, `week` e `month`.
+
+```sh
+go run . cloud list --page 1 --per-page 15
+go run . cloud metrics a1b2c3d4 --timeframe week --return json
+go run . baremetal hardware b2c3d4e5 --return yaml
+go run . notifications list --return toml
+go run . tickets show 123
+```
+
+Em operações com corpo JSON, use as flags do comando ou `--body-file caminho.json`. Use `--body-file -` para ler de stdin. As flags informadas têm prioridade sobre os campos correspondentes no JSON. Informe `password` e `password_confirmation` pelo corpo JSON nas operações de senha e reinstalação. Na restauração de backup, `--confirm` autoriza a sobrescrita dos dados atuais.
+
+```sh
+go run . cloud firewall batch a1b2c3d4 --body-file regras.json
+go run . cloud backups restore a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee --confirm
+```
+
+## formatos de saída
+
+Use `--return` para escolher o formato de uma execução. O formato `text` mostra o banner e a resposta no terminal. Em JSON, YAML ou TOML, stdout contém apenas o documento, pronto para ser redirecionado ou usado em um pipe. Em TOML, listas na raiz ficam sob `data` e campos `null` são omitidos.
 
 ```sh
 go run . me --return json

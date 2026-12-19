@@ -24,12 +24,9 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 				return err
 			}
 			messages := prepared.messages
-			token := prepared.token
-			if token == "" {
-				token, err = apiToken(cmd, prepared.settings, messages)
-				if err != nil {
-					return err
-				}
+			token, err := prepared.tokenForCommand(cmd)
+			if err != nil {
+				return err
 			}
 
 			if prepared.format != "" {

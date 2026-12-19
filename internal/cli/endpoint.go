@@ -1,0 +1,166 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jeskesolutions/hypehost-cli/internal/api"
+	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+)
+
+var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
+
+type endpointRequest struct {
+	method string
+	route  string
+	query  url.Values
+	body   map[string]json.RawMessage
+}
+
+func newEndpointCommand(operation endpoint, name string, messages i18n.Messages) *cobra.Command {
+	params := pathParameters(operation.route)
+	use := name
+	for _, param := range params {
+		use += " <" + param + ">"
+	}
+	description := messages.APICommands[operation.command]
+	help := description
+	if len(operation.body.required) > 0 {
+		help += "\n\n" + fmt.Sprintf(messages.APIRequiredFields, strings.Join(operation.body.required, ", "))
+	}
+	cmd := &cobra.Command{
+		Use:   use,
+		Short: description,
+		Long:  help,
+		Args: func(_ *cobra.Command, args []string) error {
+			if len(args) != len(params) {
+				return fmt.Errorf(messages.APIArgumentCount, len(params), len(args))
+			}
+			for i, param := range params {
+				if !validPathParameter(operation, param, args[i]) {
+					return fmt.Errorf(messages.APIPathParameter, param, args[i])
+				}
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			query, err := operation.readQuery(cmd, messages)
+			if err != nil {
+				return err
+			}
+			body, err := operation.readBody(cmd, messages)
+			if err != nil {
+				return err
+			}
+			route := operation.route
+			for i, param := range params {
+				route = strings.Replace(route, "{"+param+"}", url.PathEscape(args[i]), 1)
+			}
+			request := endpointRequest{method: operation.method, route: route, query: query, body: body}
+			return runEndpoint(cmd, operation.command, messages, request)
+		},
+	}
+	operation.addFlags(cmd, messages)
+	return cmd
+}
+
+func pathParameters(route string) []string {
+	params := []string{}
+	for _, segment := range strings.Split(route, "/") {
+		if name, ok := strings.CutPrefix(segment, "{"); ok {
+			params = append(params, strings.TrimSuffix(name, "}"))
+		}
+	}
+	return params
+}
+
+func validPathParameter(operation endpoint, name, value string) bool {
+	switch {
+	case name == "service":
+		return utf8.RuneCountInString(value) == 8 && !strings.ContainsAny(value, "/\\")
+	case operation.command == "tickets show":
+		id, err := strconv.ParseUint(value, 10, 64)
+		return err == nil && id > 0
+	default:
+		return uuidPattern.MatchString(value)
+	}
+}
+
+func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, request endpointRequest) error {
+	prepared, err := prepareCommand(cmd, messages)
+	if err != nil {
+		return err
+	}
+	token, err := prepared.tokenForCommand(cmd)
+	if err != nil {
+		return err
+	}
+	messages = prepared.messages
+	if prepared.format != "" {
+		response, err := fetchEndpoint(cmd.Context(), prepared, token, request)
+		if err != nil {
+			return err
+		}
+		return writeStructured(cmd.OutOrStdout(), prepared.format, response, messages)
+	}
+	return showTerminal(
+		cmd.Context(),
+		cmd.OutOrStdout(),
+		messages,
+		messages.APILoading,
+		func(ctx context.Context, styled bool) (string, error) {
+			response, err := fetchEndpoint(ctx, prepared, token, request)
+			if err != nil {
+				return "", err
+			}
+			return endpointText(messages.APICommands[command], response, styled), nil
+		},
+	)
+}
+
+func fetchEndpoint(
+	ctx context.Context,
+	prepared preparedCommand,
+	token string,
+	request endpointRequest,
+) (json.RawMessage, error) {
+	messages := prepared.messages
+	client, closeLog, err := newAPIClient(prepared.settings.APIURL(), token, messages)
+	if err != nil {
+		return nil, err
+	}
+	defer closeLog()
+
+	var response json.RawMessage
+	var body any
+	if request.body != nil {
+		body = request.body
+	}
+	status, err := client.DoJSON(ctx, request.method, request.route, request.query, body, &response)
+	if err != nil {
+		var httpErr api.HTTPError
+		switch {
+		case errors.As(err, &httpErr):
+			return nil, fmt.Errorf(messages.APIHTTPStatus, int(httpErr))
+		case errors.Is(err, api.ErrInvalidResponse):
+			return nil, errors.New(messages.APIInvalidResponse)
+		case errors.Is(err, context.Canceled):
+			return nil, errors.New(messages.Interrupted)
+		default:
+			return nil, errors.New(messages.APIRequestFailed)
+		}
+	}
+	if len(response) == 0 {
+		return json.Marshal(map[string]int{"status": status})
+	}
+	return response, nil
+}

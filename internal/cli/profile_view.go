@@ -14,13 +14,7 @@ import (
 
 func profileText(profile api.Profile, messages i18n.Messages, styled bool) string {
 	var text strings.Builder
-	title := messages.ProfileTitle
-	rule := strings.Repeat("─", len([]rune(title)))
-	if styled {
-		title = accent + title + reset
-		rule = dim + rule + reset
-	}
-	text.WriteString(title + "\n" + rule)
+	writeTitle(&text, messages.ProfileTitle, styled)
 
 	keys := []string{"name", "email"}
 	extra := make([]string, 0, len(profile))
@@ -43,12 +37,25 @@ func profileText(profile api.Profile, messages i18n.Messages, styled bool) strin
 		case "email":
 			label = messages.ProfileEmail
 		}
-		if styled {
-			label = accent + label + reset
-		}
-		text.WriteString("\n  " + label + "  " + displayValue(value))
+		writeField(&text, label, value, styled)
 	}
 	return text.String()
+}
+
+func writeTitle(text *strings.Builder, title string, styled bool) {
+	rule := strings.Repeat("─", len([]rune(title)))
+	if styled {
+		title = accent + title + reset
+		rule = dim + rule + reset
+	}
+	text.WriteString(title + "\n" + rule)
+}
+
+func writeField(text *strings.Builder, label string, value json.RawMessage, styled bool) {
+	if styled {
+		label = accent + label + reset
+	}
+	text.WriteString("\n  " + label + "  " + displayValue(value))
 }
 
 func displayValue(value json.RawMessage) string {

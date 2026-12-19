@@ -83,6 +83,29 @@ type Messages struct {
 	SetupTokenTitle    string `toml:"setup_token_title"`
 	SetupTokenGuide    string `toml:"setup_token_guide"`
 	SetupBrowserFailed string `toml:"setup_browser_failed"`
+
+	APIArgumentCount    string `toml:"api_argument_count"`
+	APIPathParameter    string `toml:"api_path_parameter"`
+	APILoading          string `toml:"api_loading"`
+	APIHTTPStatus       string `toml:"api_http_status"`
+	APIInvalidResponse  string `toml:"api_invalid_response"`
+	APIRequestFailed    string `toml:"api_request_failed"`
+	APIPage             string `toml:"api_page"`
+	APIPerPage          string `toml:"api_per_page"`
+	APITimeframe        string `toml:"api_timeframe"`
+	APIConfirm          string `toml:"api_confirm"`
+	APIBodyFile         string `toml:"api_body_file"`
+	APIField            string `toml:"api_field"`
+	APIPowerAction      string `toml:"api_power_action"`
+	APIInvalidParameter string `toml:"api_invalid_parameter"`
+	APIConfirmRequired  string `toml:"api_confirm_required"`
+	APIBodyReadFailed   string `toml:"api_body_read_failed"`
+	APIInvalidBody      string `toml:"api_invalid_body"`
+	APIMissingParameter string `toml:"api_missing_parameter"`
+	APIRequiredFields   string `toml:"api_required_fields"`
+	APIPasswordMismatch string `toml:"api_password_mismatch"`
+
+	APICommands map[string]string `toml:"api_commands"`
 }
 
 func Current(saved string) (Messages, error) {

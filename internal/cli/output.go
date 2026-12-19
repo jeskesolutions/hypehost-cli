@@ -71,6 +71,9 @@ func encodeStructured(format string, value any) ([]byte, error) {
 		if err := checkTOMLIntegers(document); err != nil {
 			return nil, err
 		}
+		if _, isTable := document.(map[string]any); !isTable {
+			document = map[string]any{"data": document}
+		}
 		var output bytes.Buffer
 		if err := toml.NewEncoder(&output).SetMarshalJSONNumbers(true).Encode(document); err != nil {
 			return nil, err

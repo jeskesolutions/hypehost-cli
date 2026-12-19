@@ -21,6 +21,13 @@ func envAPIToken() string {
 	return strings.TrimSpace(os.Getenv("HYPEHOST_API_TOKEN"))
 }
 
+func (p preparedCommand) tokenForCommand(cmd *cobra.Command) (string, error) {
+	if p.token != "" {
+		return p.token, nil
+	}
+	return apiToken(cmd, p.settings, p.messages)
+}
+
 func apiToken(cmd *cobra.Command, settings config.Settings, messages i18n.Messages) (string, error) {
 	token := envAPIToken()
 	if token != "" {

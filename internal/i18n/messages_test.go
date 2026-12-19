@@ -56,7 +56,7 @@ func TestCurrent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got != want {
+			if !reflect.DeepEqual(got, want) {
 				t.Errorf("selected %q, want %q", Locale(test.saved), test.locale)
 			}
 		})
@@ -78,7 +78,8 @@ func TestEmbeddedCatalogsContainEveryMessage(t *testing.T) {
 			}
 			fields := reflect.ValueOf(messages)
 			for i := range fields.NumField() {
-				if strings.TrimSpace(fields.Field(i).String()) == "" {
+				field := fields.Field(i)
+				if field.IsZero() || (field.Kind() == reflect.String && strings.TrimSpace(field.String()) == "") {
 					key := fields.Type().Field(i).Tag.Get("toml")
 					t.Errorf("missing translation for %q", key)
 				}

@@ -58,6 +58,7 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 	}
 	root.PersistentFlags().String("return", "", messages.ReturnOption)
 	root.AddCommand(newMeCommand(messages), newConfigCommand(messages))
+	addAPICommands(root, messages)
 	localizeCobra(root, messages)
 	return root
 }

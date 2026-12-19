@@ -112,7 +112,7 @@ func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Val
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return status, HTTPError(status)
 	}
-	if output == nil {
+	if output == nil || status == http.StatusNoContent {
 		_, err := io.Copy(io.Discard, resp.Body)
 		return status, err
 	}

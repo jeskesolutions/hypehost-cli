@@ -29,10 +29,11 @@
 
 ```sh
 curl -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh | sh
-export PATH="$HOME/.local/bin:$PATH"
 ```
 
-With `wget`, replace the first line with `wget -O- https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh | sh`.
+With `wget`, use `wget -O- https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh | sh`.
+
+The installer adds the binary directory to `PATH` in your shell configuration. Run the command it prints or reopen your terminal.
 
 ### Windows (PowerShell)
 

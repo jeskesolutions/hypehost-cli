@@ -34,6 +34,122 @@ checksum() {
     fi
 }
 
+quote_shell_path() {
+    case "$shell_name" in
+        fish)
+            escaped_path=$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g")
+            ;;
+        csh|tcsh)
+            escaped_path=$(printf '%s' "$1" | sed -e 's/!/\\!/g' -e "s/'/'\\\\''/g")
+            ;;
+        *)
+            escaped_path=$(printf '%s' "$1" | sed "s/'/'\\\\''/g")
+            ;;
+    esac
+
+    printf "'%s'" "$escaped_path"
+}
+
+configure_path() {
+    if [ -z "${HOME:-}" ]; then
+        printf 'hypehost-cli: add %s to PATH\n' "$install_dir" >&2
+        return
+    fi
+
+    case "$install_dir" in
+        *:*|*'
+'*) fail 'the installation path cannot be added to PATH because it contains a colon or newline' ;;
+    esac
+
+    shell_name=${SHELL:-sh}
+    shell_name=${shell_name##*/}
+    login_shell=0
+
+    # In a terminal pipeline, sh is the installer, and its parent is usually
+    # the interactive shell. SHELL is the fallback for noninteractive runs.
+    if { [ -t 1 ] || [ -t 2 ]; } && [ -n "${PPID:-}" ]; then
+        parent_command=$(ps -p "$PPID" -o args= 2>/dev/null) || parent_command=
+        parent_shell=${parent_command%% *}
+        parent_shell=${parent_shell##*/}
+
+        case "${parent_shell#-}" in
+            bash|zsh|fish|csh|tcsh|sh|dash|ash|ksh|mksh)
+                shell_name=${parent_shell#-}
+                case "$parent_shell $parent_command " in
+                    -*|*" --login "*|*" -l "*|*" -il "*|*" -li "*) login_shell=1 ;;
+                esac
+                ;;
+        esac
+    fi
+
+    reload=source
+    case "$shell_name" in
+        bash)
+            rc_file="$HOME/.bashrc"
+
+            if [ "$login_shell" = 1 ]; then
+                for rc_file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+                    [ ! -r "$rc_file" ] || break
+                done
+            fi
+            ;;
+        zsh) rc_file="${ZDOTDIR:-$HOME}/.zshrc" ;;
+        fish) rc_file="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" ;;
+        csh|tcsh)
+            rc_file="$HOME/.cshrc"
+
+            if [ "$shell_name" = tcsh ] && [ -f "$HOME/.tcshrc" ]; then
+                rc_file="$HOME/.tcshrc"
+            fi
+            ;;
+        sh|dash|ash|ksh|mksh)
+            reload=.
+            rc_file="$HOME/.profile"
+
+            # Resolve common literal HOME references without evaluating ENV.
+            # shellcheck disable=SC2016
+            case "${ENV:-}" in
+                /*) rc_file=$ENV ;;
+                '$HOME/'*) rc_file="$HOME/${ENV#'$HOME/'}" ;;
+                '${HOME}/'*) rc_file="$HOME/${ENV#'${HOME}/'}" ;;
+            esac
+            ;;
+        *)
+            printf 'hypehost-cli: add %s to PATH for %s\n' "$install_dir" "$shell_name" >&2
+            return
+            ;;
+    esac
+
+    quoted_dir=$(quote_shell_path "$install_dir")
+    marker="# hypehost-cli PATH $quoted_dir"
+
+    if [ ! -f "$rc_file" ] || ! grep -Fqx -e "$marker" "$rc_file"; then
+        case "$shell_name" in
+            fish)
+                entry=$(printf "if not contains -- %s \$PATH; set -gx PATH %s \$PATH; end" "$quoted_dir" "$quoted_dir")
+                ;;
+            csh|tcsh)
+                entry=$(printf '%s\n' \
+                    'set hypehost_cli_path_present = 0' \
+                    "foreach hypehost_cli_path_entry ( \$path:q )" \
+                    "    if ( \"\$hypehost_cli_path_entry\" == $quoted_dir ) set hypehost_cli_path_present = 1" \
+                    'end' \
+                    "if ( ! \$hypehost_cli_path_present ) set path = ( $quoted_dir \$path:q )" \
+                    'unset hypehost_cli_path_entry hypehost_cli_path_present')
+                ;;
+            *)
+                # shellcheck disable=SC2016
+                entry=$(printf 'case ":${PATH-}:" in *:%s:*) ;; *) export PATH=%s${PATH:+:"$PATH"} ;; esac' "$quoted_dir" "$quoted_dir")
+                ;;
+        esac
+
+        mkdir -p "${rc_file%/*}" || fail 'could not create the shell configuration directory'
+        printf '\n%s\n%s\n' "$marker" "$entry" >> "$rc_file" || fail "could not update $rc_file"
+    fi
+
+    printf '%s %s\n' "$reload" "$(quote_shell_path "$rc_file")"
+}
+
 case "$(uname -s)" in
     Linux) platform=linux ;;
     FreeBSD) platform=freebsd ;;
@@ -103,4 +219,4 @@ fi
 
 chmod 0755 "$stage/$asset"
 mv -f -- "$stage/$asset" "$target"
-printf 'installed %s\n' "$target"
+configure_path

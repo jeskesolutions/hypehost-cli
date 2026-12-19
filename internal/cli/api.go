@@ -124,7 +124,11 @@ func (p preparedCommand) apiAccessError(ctx context.Context, token commandToken,
 	case errors.Is(err, hypeerrors.ErrAPIChallenge):
 		return hypeerrors.Wrap(err, hypeerrors.ErrAPIChallenge, fmt.Sprintf(p.messages.APIChallenge, status))
 	case status == http.StatusUnauthorized:
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, p.messages.APIUnauthorized)
+		if !token.saved {
+			return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, p.messages.APIUnauthorizedEnv)
+		}
+
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(p.messages.APIUnauthorized, p.tokenSetupCommand()))
 	case status == http.StatusForbidden:
 		return p.rejectToken(ctx, token, err)
 	default:
@@ -137,12 +141,7 @@ func (p preparedCommand) rejectToken(ctx context.Context, token commandToken, re
 		return hypeerrors.Wrap(requestErr, hypeerrors.ErrRequestFailed, p.messages.APIForbiddenEnv)
 	}
 
-	reactivate := "hypehost-cli config set --token"
-
-	if p.settings.EncryptedToken != "" {
-		reactivate += " --protect-token"
-	}
-
+	reactivate := p.tokenSetupCommand()
 	path, err := config.Path()
 
 	if err == nil {
@@ -157,4 +156,14 @@ func (p preparedCommand) rejectToken(ctx context.Context, token commandToken, re
 	default:
 		return hypeerrors.Wrap(requestErr, hypeerrors.ErrTokenRemoved, fmt.Sprintf(p.messages.APIForbiddenRemoved, reactivate))
 	}
+}
+
+func (p preparedCommand) tokenSetupCommand() string {
+	cmd := "hypehost-cli config set --token"
+
+	if p.settings.EncryptedToken != "" {
+		cmd += " --protect-token"
+	}
+
+	return cmd
 }

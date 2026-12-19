@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -195,7 +194,6 @@ func fetchEndpoint(
 	token commandToken,
 	request endpointRequest,
 ) (json.RawMessage, error) {
-	messages := prepared.messages
 	var response json.RawMessage
 	var body any
 
@@ -210,7 +208,7 @@ func fetchEndpoint(
 			return nil, accessErr
 		}
 
-		return nil, endpointError(messages, err)
+		return nil, apiRequestError(prepared.messages, err, false)
 	}
 
 	// Give renderers a status document for successful responses with an empty body.
@@ -219,19 +217,4 @@ func fetchEndpoint(
 	}
 
 	return response, nil
-}
-
-func endpointError(messages i18n.Messages, err error) error {
-	var status hypeerrors.HTTPError
-
-	switch {
-	case errors.As(err, &status):
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.APIHTTPStatus, status.StatusCode()))
-	case errors.Is(err, hypeerrors.ErrInvalidResponse):
-		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.APIInvalidResponse)
-	case errors.Is(err, context.Canceled):
-		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
-	default:
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIRequestFailed)
-	}
 }

@@ -2,13 +2,10 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
-	hypeerrors "github.com/jeskesolutions/hypehost-cli/internal/errors"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 )
 
@@ -81,23 +78,8 @@ func fetchProfile(ctx context.Context, client *api.Client, prepared preparedComm
 			return nil, accessErr
 		}
 
-		return nil, profileError(prepared.messages, err)
+		return nil, apiRequestError(prepared.messages, err, true)
 	}
 
 	return profile, nil
-}
-
-func profileError(messages i18n.Messages, err error) error {
-	var status hypeerrors.HTTPError
-
-	switch {
-	case errors.As(err, &status):
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.HTTPStatus, status.StatusCode()))
-	case errors.Is(err, hypeerrors.ErrInvalidResponse):
-		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.InvalidResponse)
-	case errors.Is(err, context.Canceled):
-		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
-	default:
-		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.RequestFailed)
-	}
 }

@@ -73,7 +73,7 @@ Usa `--debug` para ver el diagnóstico HTTP. Ejecuta `hypehost-cli config set --
 
 ## desarrollo
 
-Con Go 1.27 o posterior, ejecuta `go build .` para compilar y `go test ./...` para ejecutar las pruebas. [Guía del proyecto](AGENTS.md)
+Con Go 1.27 o posterior, ejecuta `go build .` para compilar y `go test ./...` para ejecutar las pruebas. Ejecuta directamente el binario compilado para comprobar los mensajes y códigos de salida del CLI. [Guía del proyecto](AGENTS.md)
 
 ## licencia
 

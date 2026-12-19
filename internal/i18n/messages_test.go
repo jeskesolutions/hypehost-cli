@@ -96,6 +96,12 @@ func TestEmbeddedCatalogsContainEveryMessage(t *testing.T) {
 					t.Errorf("missing translation for %q", key)
 				}
 			}
+
+			for _, status := range []string{"400", "404", "405", "408", "409", "413", "422", "429", "503", "504"} {
+				if strings.TrimSpace(messages.APIStatusMessages[status]) == "" {
+					t.Errorf("missing translation for HTTP %s", status)
+				}
+			}
 		})
 	}
 }

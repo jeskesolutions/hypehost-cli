@@ -73,7 +73,7 @@ Use `--debug` para diagnóstico HTTP. Para salvar os registros na pasta de confi
 
 ## desenvolvimento
 
-Com Go 1.27 ou mais recente, use `go build .` para compilar e `go test ./...` para rodar os testes. [Orientações do projeto](AGENTS.md)
+Com Go 1.27 ou mais recente, use `go build .` para compilar e `go test ./...` para rodar os testes. Execute o binário compilado diretamente para conferir as mensagens e os códigos de saída do CLI. [Orientações do projeto](AGENTS.md)
 
 ## licença
 

@@ -73,7 +73,7 @@ Use `--debug` for HTTP diagnostics. Run `hypehost-cli config set --log-to-file` 
 
 ## development
 
-With Go 1.27 or later, run `go build .` to build and `go test ./...` to run the tests. [Project guidelines](AGENTS.md)
+With Go 1.27 or later, run `go build .` to build and `go test ./...` to run the tests. Run the compiled executable directly to check CLI messages and exit codes. [Project guidelines](AGENTS.md)
 
 ## license
 

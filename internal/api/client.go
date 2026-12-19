@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -168,7 +170,7 @@ func (c *Client) DoJSON(ctx context.Context, method, route, pattern string, quer
 	}
 
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
-		return status, hypeerrors.HTTPError(status)
+		return status, responseError(status, resp.Header.Get("Retry-After"))
 	}
 
 	if output == nil || status == http.StatusNoContent {
@@ -185,6 +187,33 @@ func (c *Client) DoJSON(ctx context.Context, method, route, pattern string, quer
 	_, err = io.Copy(io.Discard, resp.Body)
 
 	return status, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not read response body")
+}
+
+func responseError(status int, header string) error {
+	failure := hypeerrors.HTTPError(status)
+
+	if status == http.StatusTooManyRequests || status == http.StatusServiceUnavailable {
+		if delay := retryAfter(header, time.Now()); delay > 0 {
+			return hypeerrors.RetryAfterError{HTTPError: failure, Delay: delay}
+		}
+	}
+
+	return failure
+}
+
+func retryAfter(header string, now time.Time) time.Duration {
+	header = strings.TrimSpace(header)
+	const maxSeconds = math.MaxInt64 / int64(time.Second)
+
+	if seconds, err := strconv.ParseUint(header, 10, 64); err == nil && seconds <= uint64(maxSeconds) {
+		return time.Duration(seconds) * time.Second
+	}
+
+	if until, err := http.ParseTime(header); err == nil {
+		return max(0, until.Sub(now))
+	}
+
+	return 0
 }
 
 func requestResult(status int, err error) string {

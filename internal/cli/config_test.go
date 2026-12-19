@@ -140,7 +140,7 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 		{name: "cloudflare", status: http.StatusForbidden, challenge: true, wantKind: hypeerrors.ErrAPIChallenge, want: fmt.Sprintf(messages.APIChallenge, http.StatusForbidden)},
 		{name: "permissions", status: http.StatusForbidden, remove: true, wantKind: hypeerrors.ErrTokenRemoved, want: fmt.Sprintf(messages.APIForbiddenRemoved, "hypehost-cli config set --token")},
 		{name: "protected", status: http.StatusForbidden, protected: true, remove: true, wantKind: hypeerrors.ErrTokenRemoved, want: fmt.Sprintf(messages.APIForbiddenRemoved, "hypehost-cli config set --token --protect-token")},
-		{name: "credentials", status: http.StatusUnauthorized, wantKind: hypeerrors.ErrRequestFailed, want: messages.APIUnauthorized},
+		{name: "credentials", status: http.StatusUnauthorized, wantKind: hypeerrors.ErrRequestFailed, want: fmt.Sprintf(messages.APIUnauthorized, "hypehost-cli config set --token")},
 	}
 
 	for _, test := range cases {
@@ -241,16 +241,18 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 	}
 }
 
-func TestForbiddenResponsePreservesOtherToken(t *testing.T) {
+func TestAccessErrorsPreserveOtherToken(t *testing.T) {
 	const originalToken = "fixture-original-token"
 
 	for _, test := range []struct {
 		name        string
+		status      int
 		environment string
 		replacement string
 	}{
-		{name: "environment override", environment: "fixture-environment-token"},
-		{name: "concurrent replacement", replacement: "fixture-new-token"},
+		{name: "environment forbidden", status: http.StatusForbidden, environment: "fixture-environment-token"},
+		{name: "environment unauthorized", status: http.StatusUnauthorized, environment: "fixture-environment-token"},
+		{name: "concurrent replacement", status: http.StatusForbidden, replacement: "fixture-new-token"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			messages := testAPIEnvironment(t)
@@ -278,19 +280,23 @@ func TestForbiddenResponsePreservesOtherToken(t *testing.T) {
 					}
 				}
 
-				return &http.Response{StatusCode: http.StatusForbidden, Body: http.NoBody}, nil
+				return &http.Response{StatusCode: test.status, Body: http.NoBody}, nil
 			})
 
 			_, err = executeAPICommand(t, messages, "me --return json", "")
 			wantToken := originalToken
 			wantMessage := messages.APIForbiddenEnv
 
+			if test.status == http.StatusUnauthorized {
+				wantMessage = messages.APIUnauthorizedEnv
+			}
+
 			if test.replacement != "" {
 				wantToken = test.replacement
 				wantMessage = messages.APIForbiddenTokenChanged
 			}
 
-			if !errors.Is(err, hypeerrors.HTTPError(http.StatusForbidden)) || err.Error() != wantMessage {
+			if !errors.Is(err, hypeerrors.HTTPError(test.status)) || err.Error() != wantMessage {
 				t.Fatalf("unexpected HTTP error: %v", err)
 			}
 

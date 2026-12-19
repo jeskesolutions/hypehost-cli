@@ -1,7 +1,10 @@
 // Package errors defines the failure categories shared by HypeHost CLI packages.
 package errors
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // Kind classifies a failure independently of its message. Use an Err constant
 // as the target of errors.Is.
@@ -97,3 +100,12 @@ func (e HTTPError) StatusCode() int { return int(e) }
 
 // Is classifies HTTP failures as ErrRequestFailed.
 func (e HTTPError) Is(target error) bool { return target == ErrRequestFailed }
+
+// RetryAfterError carries the wait time supplied with a failed HTTP response.
+type RetryAfterError struct {
+	HTTPError
+	Delay time.Duration
+}
+
+// Unwrap preserves matching and inspection of the original HTTP status.
+func (e RetryAfterError) Unwrap() error { return e.HTTPError }

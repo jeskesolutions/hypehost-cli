@@ -140,7 +140,7 @@ func serviceListError(ctx context.Context, client *api.Client, prepared prepared
 		return accessErr
 	}
 
-	return endpointError(prepared.messages, err)
+	return apiRequestError(prepared.messages, err, false)
 }
 
 type servicePrompt struct {

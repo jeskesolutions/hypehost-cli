@@ -543,27 +543,44 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 		{"me", messages.HTTPStatus, messages.InvalidResponse},
 		{"notifications list", messages.APIHTTPStatus, messages.APIInvalidResponse},
 	} {
-		t.Run(command.args+"/HTTP status", func(t *testing.T) {
-			const failureStatus = http.StatusServiceUnavailable
-			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
-				if command.args != "me" && req.URL.Path == testProfilePath {
-					return testProfileResponse(), nil
+		for _, test := range []struct {
+			name       string
+			status     int
+			retryAfter string
+			message    string
+		}{
+			{"not found", http.StatusNotFound, "", messages.APIStatusMessages["404"]},
+			{"rate limited", http.StatusTooManyRequests, "", messages.APIStatusMessages["429"] + " " + messages.APIRetryLater},
+			{"rate limited with retry delay", http.StatusTooManyRequests, "45", messages.APIStatusMessages["429"] + " " + fmt.Sprintf(messages.APIRetryAfter, 45)},
+			{"service unavailable", http.StatusServiceUnavailable, "", messages.APIStatusMessages["503"] + " " + messages.APIRetryLater},
+			{"server error", http.StatusBadGateway, "", fmt.Sprintf(messages.APIServerError, http.StatusBadGateway)},
+			{"unknown status", http.StatusTeapot, "", fmt.Sprintf(command.statusMessage, http.StatusTeapot)},
+		} {
+			t.Run(command.args+"/"+test.name, func(t *testing.T) {
+				http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+					if command.args != "me" && req.URL.Path == testProfilePath {
+						return testProfileResponse(), nil
+					}
+
+					return &http.Response{
+						StatusCode: test.status,
+						Header:     http.Header{"Retry-After": {test.retryAfter}},
+						Body:       io.NopCloser(strings.NewReader(`{"message":"private API error detail"}`)),
+					}, nil
+				})
+				output, err := executeAPICommand(t, messages, command.args+" --return json", "")
+				var status hypeerrors.HTTPError
+
+				if !errors.Is(err, hypeerrors.ErrRequestFailed) || !errors.Is(err, hypeerrors.HTTPError(test.status)) ||
+					!errors.As(err, &status) || status.StatusCode() != test.status || output != "" {
+					t.Fatalf("expected a typed HTTP %d error with empty stdout, got %v and %q", test.status, err, output)
 				}
 
-				return &http.Response{StatusCode: failureStatus, Body: http.NoBody}, nil
+				if err.Error() != test.message {
+					t.Errorf("got %q, want %q", err.Error(), test.message)
+				}
 			})
-			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
-			var status hypeerrors.HTTPError
-
-			if !errors.Is(err, hypeerrors.ErrRequestFailed) || !errors.As(err, &status) ||
-				status.StatusCode() != failureStatus {
-				t.Fatalf("expected a typed HTTP %d error, got %v", failureStatus, err)
-			}
-
-			if want := fmt.Sprintf(command.statusMessage, failureStatus); err.Error() != want {
-				t.Errorf("got %q, want %q", err.Error(), want)
-			}
-		})
+		}
 		t.Run(command.args+"/invalid JSON", func(t *testing.T) {
 			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
 				if command.args != "me" && req.URL.Path == testProfilePath {

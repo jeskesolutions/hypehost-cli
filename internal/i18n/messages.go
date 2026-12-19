@@ -153,8 +153,13 @@ type Messages struct {
 	APIIDFormat         string `toml:"api_id_format"`
 	APILoading          string `toml:"api_loading"`
 	APIHTTPStatus       string `toml:"api_http_status"`
+	APIServerError      string `toml:"api_server_error"`
+	APITimeout          string `toml:"api_timeout"`
+	APIRetryAfter       string `toml:"api_retry_after"`
+	APIRetryLater       string `toml:"api_retry_later"`
 	APIChallenge        string `toml:"api_challenge"`
 	APIUnauthorized     string `toml:"api_unauthorized"`
+	APIUnauthorizedEnv  string `toml:"api_unauthorized_env"`
 	APIInvalidResponse  string `toml:"api_invalid_response"`
 	APIRequestFailed    string `toml:"api_request_failed"`
 	APIPage             string `toml:"api_page"`
@@ -177,7 +182,8 @@ type Messages struct {
 	APIForbiddenRemovalFailed string `toml:"api_forbidden_removal_failed"`
 	APIForbiddenTokenChanged  string `toml:"api_forbidden_token_changed"`
 
-	APICommands map[string]string `toml:"api_commands"`
+	APIStatusMessages map[string]string `toml:"api_status_messages"`
+	APICommands       map[string]string `toml:"api_commands"`
 }
 
 // Current loads the catalog selected by Locale.

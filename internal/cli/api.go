@@ -24,6 +24,14 @@ type commandToken struct {
 	saved bool
 }
 
+type unlockedTokenKey struct{}
+
+type unlockedToken struct {
+	value     string
+	encrypted string
+	apiURL    string
+}
+
 func envAPIToken() string {
 	return strings.TrimSpace(os.Getenv("HYPEHOST_API_TOKEN"))
 }
@@ -47,6 +55,13 @@ func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.M
 		}
 
 		return settings.Token, nil
+	}
+
+	// The menu can unlock the token once for its selected command. A changed
+	// token or API URL requires reading the current credential again.
+	if unlocked, ok := cmd.Context().Value(unlockedTokenKey{}).(unlockedToken); ok &&
+		unlocked.encrypted == settings.EncryptedToken && unlocked.apiURL == settings.APIURL() {
+		return unlocked.value, nil
 	}
 
 	passphrase := os.Getenv(passphraseEnv)

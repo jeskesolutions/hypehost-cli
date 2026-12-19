@@ -2,6 +2,8 @@
 package cli
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
@@ -30,8 +32,13 @@ func Execute() error {
 	}
 
 	cobra.MousetrapHelpText = messages.OpenInTerminal + "\n"
+	root := newRootCommand(messages)
 
-	return executeWithLogs(newRootCommand(messages), path, settings.LogToFile, messages)
+	if len(os.Args) == 1 && interactiveTerminal(root) {
+		return runCommandMenu(root, path, messages)
+	}
+
+	return executeWithLogs(root, path, settings.LogToFile, messages)
 }
 
 func newRootCommand(messages i18n.Messages) *cobra.Command {

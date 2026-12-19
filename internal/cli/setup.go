@@ -44,10 +44,9 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 
 	prepared := preparedCommand{settings: settings, messages: messages, format: format}
 
-	interactive := isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
+	interactive := interactiveTerminal(cmd)
 	machineRequested := format != "" && cmd.Flags().Changed("return")
-	needsLanguage := i18n.ConfiguredLocale(settings.Language) == ""
-	needsToken := envAPIToken() == "" && !settings.HasToken()
+	needsLanguage, needsToken := prepared.setupRequirements()
 	setup := interactive && !machineRequested && (needsLanguage || needsToken)
 
 	if err := showCommandBanner(cmd, messages, format != ""); err != nil {
@@ -60,13 +59,25 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 		}
 	}
 
-	if root && interactive && !machineRequested && prepared.settings.EncryptedToken != "" {
+	if root && interactive && !machineRequested && prepared.needsTokenUnlock() {
 		if _, err := prepared.tokenForCommand(cmd); err != nil {
 			return preparedCommand{}, err
 		}
 	}
 
 	return prepared, nil
+}
+
+func interactiveTerminal(cmd *cobra.Command) bool {
+	return isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
+}
+
+func (p preparedCommand) setupRequirements() (language, token bool) {
+	return i18n.ConfiguredLocale(p.settings.Language) == "", envAPIToken() == "" && !p.settings.HasToken()
+}
+
+func (p preparedCommand) needsTokenUnlock() bool {
+	return p.settings.EncryptedToken != "" && envAPIToken() == ""
 }
 
 func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bool) error {

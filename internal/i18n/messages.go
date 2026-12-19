@@ -84,6 +84,13 @@ type Messages struct {
 	ConfigLanguageFlag string `toml:"config_language_flag"`
 	InvalidLanguage    string `toml:"invalid_language"`
 
+	MenuNavigation      string `toml:"menu_navigation"`
+	MenuFormNavigation  string `toml:"menu_form_navigation"`
+	MenuRun             string `toml:"menu_run"`
+	MenuToggle          string `toml:"menu_toggle"`
+	MenuMissingArgument string `toml:"menu_missing_argument"`
+	MenuFailed          string `toml:"menu_failed"`
+
 	DebugFlag             string `toml:"debug_flag"`
 	LogFileFailed         string `toml:"log_file_failed"`
 	ConfigLogFileFlag     string `toml:"config_log_file_flag"`

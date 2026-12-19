@@ -14,6 +14,13 @@ shell_load = "carregue o script na sessão atual com\n\n  %s"
 no_descriptions = "omite as descrições do script"
 use_help = "use %q para mais informações sobre um comando"
 
+menu_navigation = "↑/↓ navegar · enter selecionar · esc voltar ou sair"
+menu_form_navigation = "↑/↓ ou tab mudar de campo · enter avançar · esc voltar"
+menu_run = "executar"
+menu_toggle = "espaço alterna entre true, false e o valor padrão"
+menu_missing_argument = "preencha %s para executar"
+menu_failed = "não foi possível abrir o menu de comandos"
+
 unknown_command = "comando desconhecido %q para %q"
 unknown_option = "opção desconhecida %q"
 option_needs_value = "a opção %q requer um valor"

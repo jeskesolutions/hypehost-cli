@@ -90,6 +90,8 @@ La primera vez que ejecutes el CLI en una terminal, verás **configuración inic
 
 ## comandos
 
+Ejecuta `hypehost-cli` en una terminal para abrir el menú. Usa las flechas para navegar, `enter` para abrir un grupo o seleccionar un comando y `esc` para volver. Completa los argumentos y opciones que necesites y selecciona **ejecutar**. Usa `hypehost-cli --help` para ver la lista en texto.
+
 Antes de ejecutar un comando de la API, el CLI consulta `GET /api/client/v1/me` para validar el token. En la terminal, te saluda por tu nombre y anuncia la acción. Si la consulta falla, el CLI se detiene antes de ejecutar la acción.
 
 | comando | resultado |
@@ -101,7 +103,7 @@ Antes de ejecutar un comando de la API, el CLI consulta `GET /api/client/v1/me` 
 | `hypehost-cli notifications list` | lista tus notificaciones sin leer. |
 | `hypehost-cli tickets list` | lista tus solicitudes de soporte. |
 | `hypehost-cli config` | muestra la ubicación del archivo de configuración y las preferencias guardadas. |
-| `hypehost-cli` | muestra el banner y lista los comandos y las opciones disponibles. |
+| `hypehost-cli` | abre el menú interactivo de comandos y subcomandos. |
 
 Sustituye los identificadores de ejemplo por los que devuelven los comandos de listado. Usa `--help` con cualquier subcomando para ver sus argumentos y opciones.
 

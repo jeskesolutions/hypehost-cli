@@ -14,6 +14,13 @@ shell_load = "load the script in the current session with\n\n  %s"
 no_descriptions = "omit descriptions from the script"
 use_help = "use %q for more information about a command"
 
+menu_navigation = "↑/↓ navigate · enter select · esc go back or exit"
+menu_form_navigation = "↑/↓ or tab change field · enter continue · esc go back"
+menu_run = "run"
+menu_toggle = "space cycles between true, false and the default"
+menu_missing_argument = "fill in %s to run the command"
+menu_failed = "could not open the command menu"
+
 unknown_command = "unknown command %q for %q"
 unknown_option = "unknown option %q"
 option_needs_value = "option %q requires a value"

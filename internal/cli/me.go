@@ -47,7 +47,7 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 					return err
 				}
 
-				if out := cmd.ErrOrStderr(); isTerminal(out) {
+				if out := cmd.ErrOrStderr(); isTerminalDisplay(out) {
 					greeting := profileGreeting(profile, messages, messages.Profile, false)
 
 					if err := showNotice(cmd.Context(), out, messages, accent, greeting); err != nil {
@@ -95,6 +95,8 @@ func profileError(messages i18n.Messages, err error) error {
 		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.HTTPStatus, status.StatusCode()))
 	case errors.Is(err, hypeerrors.ErrInvalidResponse):
 		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.InvalidResponse)
+	case errors.Is(err, context.Canceled):
+		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 	default:
 		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.RequestFailed)
 	}

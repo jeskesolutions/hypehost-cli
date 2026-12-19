@@ -18,16 +18,23 @@ type secretPrompt struct {
 	values   []string
 	input    []rune
 	canceled bool
+	rawPaste bool
 }
 
 func (m *secretPrompt) Init() tea.Cmd { return nil }
 
 func (m *secretPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.canceled || len(m.values) == len(m.labels) {
+		return m, nil
+	}
+
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc", "ctrl+c", "ctrl+d":
 			m.canceled = true
+			clear(m.input)
+			clear(m.values)
 
 			return m, tea.Quit
 		case "enter":
@@ -52,7 +59,11 @@ func (m *secretPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.appendText(msg.Key().Text)
 		}
 	case tea.PasteMsg:
-		m.appendText(msg.Content)
+		if m.rawPaste {
+			m.input = append(m.input, []rune(msg.Content)...)
+		} else {
+			m.appendText(msg.Content)
+		}
 	}
 
 	return m, nil
@@ -79,18 +90,23 @@ func (m *secretPrompt) View() tea.View {
 // promptSecrets collects masked values in label order. Interactive prompts use
 // stderr so they can run alongside structured output on stdout.
 func promptSecrets(cmd *cobra.Command, messages i18n.Messages, unavailable string, labels ...string) ([]string, error) {
-	input := cmd.InOrStdin()
-	output := cmd.ErrOrStderr()
+	return collectSecrets(cmd, messages, unavailable, &secretPrompt{labels: labels})
+}
 
-	if !isTerminal(input) || !isTerminal(output) {
-		return nil, hypeerrors.New(hypeerrors.ErrInputRequired, unavailable)
+func collectSecrets(cmd *cobra.Command, messages i18n.Messages, unavailable string, model *secretPrompt) ([]string, error) {
+	if menuRunFor(cmd) == nil {
+		if !isTerminal(cmd.InOrStdin()) || !isTerminal(cmd.ErrOrStderr()) {
+			return nil, hypeerrors.New(hypeerrors.ErrInputRequired, unavailable)
+		}
+
+		defer func() { clear(model.input) }()
 	}
 
-	model := &secretPrompt{labels: labels}
-	defer func() { clear(model.input) }()
-	_, err := tea.NewProgram(model, tea.WithContext(cmd.Context()), tea.WithInput(input), tea.WithOutput(output)).Run()
+	err := runPrompt(cmd, model)
 
-	if model.canceled || errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
+	// The menu owns the model until it completes. A canceled wait may return
+	// before the menu has dismissed the prompt.
+	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) || (err == nil && model.canceled) {
 		return nil, &hypeerrors.Error{Kind: hypeerrors.ErrInterrupted, Message: messages.Interrupted, Cause: err}
 	}
 

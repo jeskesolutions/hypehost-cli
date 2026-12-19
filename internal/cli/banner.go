@@ -11,6 +11,11 @@ import (
 // showCommandBanner uses stdout for text commands and an interactive stderr
 // for structured commands so stdout contains the requested document.
 func showCommandBanner(cmd *cobra.Command, messages i18n.Messages, machineOutput bool) error {
+	if menuRunFor(cmd) != nil {
+		// The full-screen menu supplies the banner above the command output.
+		return nil
+	}
+
 	out := cmd.OutOrStdout()
 
 	if machineOutput {

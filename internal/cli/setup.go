@@ -69,7 +69,8 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 }
 
 func interactiveTerminal(cmd *cobra.Command) bool {
-	return isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
+	return menuRunFor(cmd) != nil ||
+		isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
 }
 
 func (p preparedCommand) setupRequirements() (language, token bool) {

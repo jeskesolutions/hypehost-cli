@@ -168,7 +168,7 @@ func checkEndpointProfile(cmd *cobra.Command, client *api.Client, prepared prepa
 	if prepared.format != "" {
 		out = cmd.ErrOrStderr()
 
-		if !isTerminal(out) {
+		if !isTerminalDisplay(out) {
 			_, err := fetchProfile(cmd.Context(), client, prepared, token)
 
 			return err

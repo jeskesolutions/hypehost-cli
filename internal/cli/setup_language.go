@@ -31,6 +31,10 @@ type languagePrompt struct {
 func (m *languagePrompt) Init() tea.Cmd { return nil }
 
 func (m *languagePrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.done {
+		return m, nil
+	}
+
 	key, ok := msg.(tea.KeyPressMsg)
 
 	if !ok {
@@ -88,13 +92,7 @@ func chooseLanguage(cmd *cobra.Command, messages i18n.Messages) (string, error) 
 		}
 	}
 
-	program := tea.NewProgram(
-		prompt,
-		tea.WithContext(cmd.Context()),
-		tea.WithInput(cmd.InOrStdin()),
-		tea.WithOutput(cmd.ErrOrStderr()),
-	)
-	_, err := program.Run()
+	err := runPrompt(cmd, prompt)
 
 	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
 		return "", hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)

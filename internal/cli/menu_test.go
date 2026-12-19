@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -9,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -26,7 +26,15 @@ func TestCommandMenuNavigation(t *testing.T) {
 	}
 
 	root := newRootCommand(messages)
-	menu := newCommandMenu(root, messages)
+	root.SetContext(t.Context())
+	path, err := config.Path()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	menu := newCommandMenu(root, messages, path)
+	t.Cleanup(menu.stop)
 	press := func(code rune) { menu.Update(tea.KeyPressMsg{Code: code}) }
 	choose := func(name string) {
 		t.Helper()
@@ -62,7 +70,7 @@ func TestCommandMenuNavigation(t *testing.T) {
 	choose("backups")
 	choose("restore")
 
-	if menu.form == nil || len(menu.args) != 0 {
+	if menu.form == nil || menu.run != nil {
 		t.Fatal("selecting a leaf must open its form without executing")
 	}
 
@@ -79,11 +87,10 @@ func TestCommandMenuNavigation(t *testing.T) {
 		press(tea.KeyEnter)
 	}
 
-	press(tea.KeyEnter)
 	want := []string{"cloud", "backups", "restore", "--confirm=true", "--", "a1b2c3d4", backup}
 
-	if !menu.done || !slices.Equal(menu.args, want) {
-		t.Fatalf("selected arguments = %q, want %q", menu.args, want)
+	if args := menu.form.arguments(); !slices.Equal(args, want) {
+		t.Fatalf("selected arguments = %q, want %q", args, want)
 	}
 
 	var requests []string
@@ -95,24 +102,24 @@ func TestCommandMenuNavigation(t *testing.T) {
 		}
 
 		if req.Body == nil {
-			t.Fatal("expected a confirmation body")
+			return nil, errors.New("expected a confirmation body")
 		}
 
 		defer func() { _ = req.Body.Close() }()
 		body, err := io.ReadAll(req.Body)
 
 		if err != nil || !sameJSON(string(body), `{"confirmed":true}`) {
-			t.Fatalf("expected the selected confirmation in the request, got %q (%v)", body, err)
+			t.Errorf("expected the selected confirmation in the request, got %q (%v)", body, err)
 		}
 
 		return &http.Response{StatusCode: http.StatusAccepted, Body: io.NopCloser(strings.NewReader(`{"status":"queued"}`))}, nil
 	})
-	var stdout bytes.Buffer
-	root.SetOut(&stdout)
-	root.SetArgs(menu.args)
+	press(tea.KeyEnter)
+	finishMenuRun(t, menu)
+	view = menu.View()
 
-	if err := root.ExecuteContext(t.Context()); err != nil {
-		t.Fatal(err)
+	if menu.done || !view.AltScreen || !strings.Contains(view.Content, "queued") {
+		t.Fatalf("the restore result should remain in the menu, got %q", view.Content)
 	}
 
 	wantRequests := []string{
@@ -122,6 +129,119 @@ func TestCommandMenuNavigation(t *testing.T) {
 
 	if !slices.Equal(requests, wantRequests) {
 		t.Errorf("selected command made requests %q, want %q", requests, wantRequests)
+	}
+
+	press(tea.KeyEsc)
+
+	if menu.result != nil || menu.form != nil || !strings.Contains(menu.View().Content, "hypehost-cli cloud backups") {
+		t.Fatalf("escape should return to the backups submenu, got %q", menu.View().Content)
+	}
+
+	press(tea.KeyEsc)
+	press(tea.KeyEsc)
+	choose("me")
+	press(tea.KeyEnter)
+	finishMenuRun(t, menu)
+
+	if len(requests) != 3 || !strings.Contains(menu.View().Content, "Gabriel") {
+		t.Fatalf("expected a second command inside the menu, got %q and requests %q", menu.View().Content, requests)
+	}
+}
+
+func finishMenuRun(t *testing.T, menu *commandMenu) {
+	t.Helper()
+
+	if menu.run == nil {
+		t.Fatal("expected the command to be running")
+	}
+
+	for menu.run != nil {
+		menu.Update(menu.run.next())
+	}
+}
+
+func TestCommandMenuPromptsForToken(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	t.Setenv("HYPEHOST_API_TOKEN", "")
+	path, err := config.Path()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	root := newRootCommand(messages)
+	root.SetContext(t.Context())
+	menu := newCommandMenu(root, messages, path)
+	t.Cleanup(menu.stop)
+	command, _, err := root.Find([]string{"config", "set"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	menu.form = newCommandForm(command)
+
+	for index, field := range menu.form.fields {
+		if field.label == "--token" {
+			menu.form.focus(index)
+			menu.form.insert("true")
+		}
+	}
+
+	menu.form.focus(len(menu.form.fields))
+	menu.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	menu.Update(menu.run.next())
+	const token = "fixture-menu-token"
+	menu.Update(tea.PasteMsg{Content: token})
+	view := menu.View()
+
+	if !view.AltScreen || !strings.Contains(view.Content, messages.TokenPrompt) || strings.Contains(view.Content, token) {
+		t.Fatalf("expected a masked prompt in the menu, got %q", view.Content)
+	}
+
+	_, submit := menu.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	menu.Update(submit())
+	finishMenuRun(t, menu)
+	settings, err := config.Read(path)
+
+	if err != nil || settings.Token != token || !strings.Contains(menu.View().Content, messages.ConfigSaved) {
+		t.Fatalf("the token was not saved from the menu (%v), got %q", err, menu.View().Content)
+	}
+}
+
+func TestCommandMenuCancelsInFlightRequest(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	started := make(chan struct{})
+	http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+		close(started)
+		<-req.Context().Done()
+
+		return nil, req.Context().Err()
+	})
+	root := newRootCommand(messages)
+	root.SetContext(t.Context())
+	menu := newCommandMenu(root, messages, "")
+	t.Cleanup(menu.stop)
+	command, _, err := root.Find([]string{"me"})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	menu.form = newCommandForm(command)
+	menu.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("profile request did not start")
+	}
+
+	menu.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	finishMenuRun(t, menu)
+
+	if menu.done || !strings.Contains(menu.View().Content, failure+messages.Interrupted) {
+		t.Fatalf("expected an interruption result in the menu, got %q", menu.View().Content)
 	}
 }
 

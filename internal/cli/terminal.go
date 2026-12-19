@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
+	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
@@ -23,6 +24,8 @@ const (
 	debugColor = "\x1b[1;35m"
 	dim        = "\x1b[2m"
 	reset      = "\x1b[0m"
+
+	spinnerInterval = 90 * time.Millisecond
 )
 
 var spinnerFrames = [...]string{"◐", "◓", "◑", "◒"}
@@ -80,11 +83,11 @@ func (m terminalModel) View() tea.View {
 }
 
 func spin() tea.Cmd {
-	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return terminalTick{} })
+	return tea.Tick(spinnerInterval, func(time.Time) tea.Msg { return terminalTick{} })
 }
 
-// showTerminal renders plain text for redirected output. In a terminal, a
-// loading label runs the work in a Bubble Tea command while showing a spinner.
+// showTerminal renders plain text for redirected output and styled content for
+// an active menu. Direct terminal commands use their own Bubble Tea renderer.
 func showTerminal(
 	ctx context.Context,
 	out io.Writer,
@@ -92,8 +95,10 @@ func showTerminal(
 	loading string,
 	render func(context.Context, bool) (string, error),
 ) error {
-	if !isTerminal(out) {
-		text, err := render(ctx, false)
+	_, inMenu := out.(*menuRun)
+
+	if inMenu || !isTerminal(out) {
+		text, err := render(ctx, inMenu)
 
 		if err != nil {
 			return err
@@ -137,6 +142,20 @@ func showTerminal(
 	}
 
 	return result.(terminalModel).result.err
+}
+
+func runPrompt(cmd *cobra.Command, model tea.Model) error {
+	if run := menuRunFor(cmd); run != nil {
+		return run.prompt(model)
+	}
+
+	_, err := tea.NewProgram(model,
+		tea.WithContext(cmd.Context()),
+		tea.WithInput(cmd.InOrStdin()),
+		tea.WithOutput(cmd.ErrOrStderr()),
+	).Run()
+
+	return err
 }
 
 func isTerminal(stream any) bool {

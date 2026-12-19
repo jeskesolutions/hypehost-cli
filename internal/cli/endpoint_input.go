@@ -185,10 +185,20 @@ func readJSONBody(cmd *cobra.Command, messages i18n.Messages) (map[string]json.R
 
 	var data []byte
 
-	if path == "-" {
-		data, err = io.ReadAll(cmd.InOrStdin())
-	} else {
+	switch {
+	case path != "-":
 		data, err = os.ReadFile(path)
+	case menuRunFor(cmd) != nil:
+		model := &secretPrompt{labels: []string{messages.MenuBodyInput}, rawPaste: true}
+		values, promptErr := collectSecrets(cmd, messages, messages.APIBodyReadFailed, model)
+
+		if promptErr != nil {
+			return nil, promptErr
+		}
+
+		data = []byte(values[0])
+	default:
+		data, err = io.ReadAll(cmd.InOrStdin())
 	}
 
 	if err != nil {

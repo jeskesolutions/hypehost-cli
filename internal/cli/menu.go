@@ -13,8 +13,7 @@ import (
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
-// runCommandMenu resolves first-run setup before building the localized menu.
-// The selected command runs after Bubble Tea has restored the terminal.
+// runCommandMenu resolves first-run setup and keeps the menu open across commands.
 func runCommandMenu(root *cobra.Command, configPath string, messages i18n.Messages) error {
 	settings, err := readUserConfig(messages)
 
@@ -57,7 +56,8 @@ func runCommandMenu(root *cobra.Command, configPath string, messages i18n.Messag
 		root.SetContext(context.WithValue(root.Context(), unlockedTokenKey{}, unlocked))
 	}
 
-	menu := newCommandMenu(root, prepared.messages)
+	menu := newCommandMenu(root, prepared.messages, configPath)
+	defer menu.stop()
 	program := tea.NewProgram(menu,
 		tea.WithContext(root.Context()),
 		tea.WithInput(root.InOrStdin()),
@@ -73,13 +73,7 @@ func runCommandMenu(root *cobra.Command, configPath string, messages i18n.Messag
 		return hypeerrors.Wrap(err, hypeerrors.ErrReadInput, prepared.messages.MenuFailed)
 	}
 
-	if len(menu.args) == 0 {
-		return nil
-	}
-
-	root.SetArgs(menu.args)
-
-	return executeWithLogs(root, configPath, prepared.settings.LogToFile, prepared.messages)
+	return nil
 }
 
 type menuChoice struct {
@@ -110,17 +104,35 @@ func commandMenuLevel(command *cobra.Command) menuLevel {
 }
 
 type commandMenu struct {
-	messages i18n.Messages
-	levels   []menuLevel
-	form     *commandForm
-	args     []string
-	width    int
-	height   int
-	done     bool
+	ctx        context.Context
+	configPath string
+	messages   i18n.Messages
+	levels     []menuLevel
+	form       *commandForm
+	width      int
+	height     int
+	done       bool
+
+	run         *menuRun
+	result      *menuResult
+	prompt      *menuPrompt
+	output      strings.Builder
+	outputLines []string
+	scroll      int
+	frame       int
 }
 
-func newCommandMenu(root *cobra.Command, messages i18n.Messages) *commandMenu {
-	return &commandMenu{messages: messages, levels: []menuLevel{commandMenuLevel(root)}, width: 80, height: 24}
+func newCommandMenu(root *cobra.Command, messages i18n.Messages, configPath string) *commandMenu {
+	ctx := root.Context()
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	return &commandMenu{
+		ctx: ctx, configPath: configPath, messages: messages,
+		levels: []menuLevel{commandMenuLevel(root)}, width: 80, height: 24,
+	}
 }
 
 func (m *commandMenu) Init() tea.Cmd { return nil }
@@ -130,19 +142,57 @@ func (m *commandMenu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		if msg.Width > 0 && msg.Height > 0 {
 			m.width, m.height = msg.Width, msg.Height
+			m.wrapOutput()
 		}
 	case tea.KeyPressMsg:
+		if m.prompt != nil {
+			return m, m.prompt.update(msg)
+		}
+
 		return m, m.handleKey(msg)
 	case tea.PasteMsg:
-		if m.form != nil {
+		if m.prompt != nil {
+			return m, m.prompt.update(msg)
+		}
+
+		if m.form != nil && m.run == nil && m.result == nil {
 			m.form.insert(msg.Content)
 		}
+	case menuText:
+		m.output.WriteString(string(msg))
+		m.wrapOutput()
+
+		return m, m.run.next
+	case menuTick:
+		if m.run == msg.run {
+			m.frame = (m.frame + 1) % len(spinnerFrames)
+
+			return m, m.run.tick()
+		}
+	case *menuPrompt:
+		m.prompt = msg
+
+		return m, tea.Batch(m.run.next, msg.wrap(msg.model.Init()))
+	case menuPromptMsg:
+		if m.prompt == msg.prompt {
+			if _, quit := msg.msg.(tea.QuitMsg); quit {
+				m.endPrompt(false)
+			} else {
+				return m, m.prompt.update(msg.msg)
+			}
+		}
+	case menuResult:
+		m.finish(msg)
 	}
 
 	return m, nil
 }
 
 func (m *commandMenu) handleKey(key tea.KeyPressMsg) tea.Cmd {
+	if m.run != nil || m.result != nil {
+		return m.handleResultKey(key.String())
+	}
+
 	switch key.String() {
 	case "ctrl+c", "ctrl+d":
 		m.done = true
@@ -170,10 +220,10 @@ func (m *commandMenu) handleKey(key tea.KeyPressMsg) tea.Cmd {
 	}
 
 	if args := m.form.handleKey(key); args != nil {
-		m.args = args
-		m.done = true
+		m.run = startMenuRun(m.ctx, m.configPath, args, m.messages)
+		m.frame = 0
 
-		return tea.Quit
+		return tea.Batch(m.run.next, m.run.tick())
 	}
 
 	return nil
@@ -209,6 +259,24 @@ func (m *commandMenu) View() tea.View {
 		return view
 	}
 
+	var lines []string
+
+	if m.run != nil || m.result != nil {
+		lines = m.resultView()
+	} else {
+		lines = m.menuView()
+	}
+
+	for index, line := range lines {
+		lines[index] = ansi.Truncate(line, m.width, "…")
+	}
+
+	view.SetContent(strings.Join(lines, "\n"))
+
+	return view
+}
+
+func (m *commandMenu) menuView() []string {
 	level := m.levels[len(m.levels)-1]
 	command := level.command
 	selected := level.selected
@@ -233,17 +301,7 @@ func (m *commandMenu) View() tea.View {
 		hint = m.messages.MenuFormNavigation
 	}
 
-	lines := []string{accent + command.CommandPath() + reset, ""}
-
-	if m.width >= 68 && m.height >= 21 {
-		banner := strings.Split(logo+"\n", "\n")
-
-		for index, line := range banner {
-			banner[index] = accent + line + reset
-		}
-
-		lines = append(banner, lines...)
-	}
+	lines := m.header(command.CommandPath())
 
 	// Keep the selected item visible when the terminal is smaller than the menu.
 	visible := max(1, m.height-len(lines)-len(details)-2)
@@ -261,11 +319,21 @@ func (m *commandMenu) View() tea.View {
 	lines = append(lines, details...)
 	lines = append(lines, dim+hint+reset)
 
-	for index, line := range lines {
-		lines[index] = ansi.Truncate(line, m.width, "…")
+	return lines
+}
+
+func (m *commandMenu) header(path string) []string {
+	lines := []string{accent + path + reset, ""}
+
+	if m.width < 68 || m.height < 21 {
+		return lines
 	}
 
-	view.SetContent(strings.Join(lines, "\n"))
+	banner := strings.Split(logo+"\n", "\n")
 
-	return view
+	for index, line := range banner {
+		banner[index] = accent + line + reset
+	}
+
+	return append(banner, lines...)
 }

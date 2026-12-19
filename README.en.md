@@ -47,6 +47,8 @@ $env:Path = "$env:LOCALAPPDATA\hypehost-cli\bin;$env:Path"
 
 Run `hypehost-cli` to open the menu. On your first run, choose a language, create a token with the permissions you need, and paste it into the terminal. [HypeHost tokens page](https://app.hypehost.com.br/user/api-tokens)
 
+Results appear in the same screen. Use the arrow keys to scroll and `Esc` to return to the command list.
+
 ```sh
 hypehost-cli me
 hypehost-cli cloud list

@@ -84,12 +84,17 @@ type Messages struct {
 	ConfigLanguageFlag string `toml:"config_language_flag"`
 	InvalidLanguage    string `toml:"invalid_language"`
 
-	MenuNavigation      string `toml:"menu_navigation"`
-	MenuFormNavigation  string `toml:"menu_form_navigation"`
-	MenuRun             string `toml:"menu_run"`
-	MenuToggle          string `toml:"menu_toggle"`
-	MenuMissingArgument string `toml:"menu_missing_argument"`
-	MenuFailed          string `toml:"menu_failed"`
+	MenuNavigation       string `toml:"menu_navigation"`
+	MenuFormNavigation   string `toml:"menu_form_navigation"`
+	MenuResultNavigation string `toml:"menu_result_navigation"`
+	MenuRunning          string `toml:"menu_running"`
+	MenuCancel           string `toml:"menu_cancel"`
+	MenuExit             string `toml:"menu_exit"`
+	MenuBodyInput        string `toml:"menu_body_input"`
+	MenuRun              string `toml:"menu_run"`
+	MenuToggle           string `toml:"menu_toggle"`
+	MenuMissingArgument  string `toml:"menu_missing_argument"`
+	MenuFailed           string `toml:"menu_failed"`
 
 	DebugFlag             string `toml:"debug_flag"`
 	LogFileFailed         string `toml:"log_file_failed"`

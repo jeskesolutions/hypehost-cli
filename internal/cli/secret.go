@@ -1,0 +1,89 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/spf13/cobra"
+
+	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+)
+
+type secretPrompt struct {
+	labels   []string
+	values   []string
+	input    []rune
+	canceled bool
+}
+
+func (m *secretPrompt) Init() tea.Cmd { return nil }
+
+func (m *secretPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "esc", "ctrl+c", "ctrl+d":
+			m.canceled = true
+			return m, tea.Quit
+		case "enter":
+			if len(m.input) != 0 {
+				m.values = append(m.values, string(m.input))
+				clear(m.input)
+				m.input = m.input[:0]
+				if len(m.values) == len(m.labels) {
+					return m, tea.Quit
+				}
+			}
+		case "backspace":
+			if n := len(m.input); n != 0 {
+				m.input[n-1] = 0
+				m.input = m.input[:n-1]
+			}
+		case "ctrl+u":
+			clear(m.input)
+			m.input = m.input[:0]
+		default:
+			m.appendText(msg.Key().Text)
+		}
+	case tea.PasteMsg:
+		m.appendText(msg.Content)
+	}
+	return m, nil
+}
+
+func (m *secretPrompt) appendText(text string) {
+	for _, r := range text {
+		if !unicode.IsControl(r) {
+			m.input = append(m.input, r)
+		}
+	}
+}
+
+func (m *secretPrompt) View() tea.View {
+	if m.canceled || len(m.values) == len(m.labels) {
+		return tea.NewView("")
+	}
+	masked := strings.Repeat("•", min(len(m.input), 16))
+	return tea.NewView(accent + m.labels[len(m.values)] + reset + "  " + masked)
+}
+
+func promptSecrets(cmd *cobra.Command, messages i18n.Messages, unavailable string, labels ...string) ([]string, error) {
+	input := cmd.InOrStdin()
+	output := cmd.ErrOrStderr()
+	if !isTerminal(input) || !isTerminal(output) {
+		return nil, errors.New(unavailable)
+	}
+	model := &secretPrompt{labels: labels}
+	defer func() { clear(model.input) }()
+	_, err := tea.NewProgram(model, tea.WithContext(cmd.Context()), tea.WithInput(input), tea.WithOutput(output)).Run()
+	if model.canceled || errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
+		return nil, errors.New(messages.Interrupted)
+	}
+	if err != nil {
+		return nil, errors.New(unavailable)
+	}
+	return model.values, nil
+}

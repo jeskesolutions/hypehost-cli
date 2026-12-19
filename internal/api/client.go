@@ -1,0 +1,141 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"time"
+)
+
+var (
+	ErrInvalidURL      = errors.New("invalid API URL")
+	ErrInvalidResponse = errors.New("invalid API response")
+)
+
+type HTTPError int
+
+func (e HTTPError) Error() string {
+	return fmt.Sprintf("HTTP %d", e)
+}
+
+type Client struct {
+	baseURL *url.URL
+	token   string
+	http    *http.Client
+	logger  *log.Logger
+}
+
+func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
+	endpoint, err := ParseBaseURL(baseURL)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Client{
+		baseURL: endpoint,
+		token:   token,
+		http: &http.Client{
+			Timeout: 15 * time.Second,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+		logger: logger,
+	}, nil
+}
+
+func ParseBaseURL(baseURL string) (*url.URL, error) {
+	endpoint, err := url.Parse(baseURL)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
+	}
+	if endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") {
+		return nil, ErrInvalidURL
+	}
+	return endpoint, nil
+}
+
+// DoJSON sends a request to a path relative to the API base URL. A nil input
+// omits the request body, and a nil output discards the response body.
+// Logs include the route, so keep credentials and query values out of it.
+func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Values, input, output any) (status int, err error) {
+	if c.logger != nil {
+		started := time.Now()
+		defer func() {
+			c.logger.Printf("method=%s route=%q status=%d duration=%s result=%s",
+				method, route, status, time.Since(started).Round(time.Microsecond), requestResult(status, err))
+		}()
+	}
+
+	endpoint := c.baseURL.JoinPath(route)
+	if len(query) > 0 {
+		values := endpoint.Query()
+		for name, entries := range query {
+			values[name] = entries
+		}
+		endpoint.RawQuery = values.Encode()
+	}
+
+	var body io.Reader
+	if input != nil {
+		data, err := json.Marshal(input)
+		if err != nil {
+			return 0, fmt.Errorf("encode request body: %w", err)
+		}
+		body = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
+	if err != nil {
+		return 0, fmt.Errorf("create request: %w", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Cache-Control", "no-cache, no-store, max-age=0")
+	req.Header.Set("Pragma", "no-cache")
+	if input != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	status = resp.StatusCode
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return status, HTTPError(status)
+	}
+	if output == nil {
+		_, err := io.Copy(io.Discard, resp.Body)
+		return status, err
+	}
+	if err := json.NewDecoder(resp.Body).Decode(output); err != nil {
+		return status, fmt.Errorf("%w: %w", ErrInvalidResponse, err)
+	}
+	_, err = io.Copy(io.Discard, resp.Body)
+	return status, err
+}
+
+func requestResult(status int, err error) string {
+	switch {
+	case err == nil:
+		return "ok"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case status >= http.StatusMultipleChoices:
+		return "http_error"
+	case errors.Is(err, ErrInvalidResponse):
+		return "invalid_json"
+	default:
+		return "request_failed"
+	}
+}

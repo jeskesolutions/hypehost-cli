@@ -1,0 +1,141 @@
+package i18n
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+const defaultLocale = "pt-BR"
+
+//go:embed locales/*.toml
+var catalogs embed.FS
+
+type Messages struct {
+	Root               string `toml:"root"`
+	Profile            string `toml:"profile"`
+	ProfileHelp        string `toml:"profile_help"`
+	Usage              string `toml:"usage"`
+	Command            string `toml:"command"`
+	Commands           string `toml:"commands"`
+	Options            string `toml:"options"`
+	Help               string `toml:"help"`
+	HelpFlag           string `toml:"help_flag"`
+	Completion         string `toml:"completion"`
+	ShellCompletion    string `toml:"shell_completion"`
+	ShellLoad          string `toml:"shell_load"`
+	NoDescriptions     string `toml:"no_descriptions"`
+	UseHelp            string `toml:"use_help"`
+	UnknownCommand     string `toml:"unknown_command"`
+	UnknownOption      string `toml:"unknown_option"`
+	OptionNeedsValue   string `toml:"option_needs_value"`
+	InvalidOptionValue string `toml:"invalid_option_value"`
+	InvalidOption      string `toml:"invalid_option"`
+	MissingToken       string `toml:"missing_token"`
+	InvalidURL         string `toml:"invalid_url"`
+	HTTPStatus         string `toml:"http_status"`
+	RequestFailed      string `toml:"request_failed"`
+	InvalidResponse    string `toml:"invalid_response"`
+	WriteFailed        string `toml:"write_failed"`
+	OpenInTerminal     string `toml:"open_in_terminal"`
+	DebugLogHelp       string `toml:"debug_log_help"`
+	DebugLogFailed     string `toml:"debug_log_failed"`
+	ReturnOption       string `toml:"return_option"`
+	InvalidReturn      string `toml:"invalid_return"`
+	EncodeFailed       string `toml:"encode_failed"`
+	Interrupted        string `toml:"interrupted"`
+	ProfileTitle       string `toml:"profile_title"`
+	ProfileName        string `toml:"profile_name"`
+	ProfileEmail       string `toml:"profile_email"`
+	ProfileLoading     string `toml:"profile_loading"`
+	ConfigHelp         string `toml:"config_help"`
+	ConfigSetHelp      string `toml:"config_set_help"`
+	ConfigTitle        string `toml:"config_title"`
+	ConfigSaved        string `toml:"config_saved"`
+	ConfigURLFlag      string `toml:"config_url_flag"`
+	ConfigReturnFlag   string `toml:"config_return_flag"`
+	ConfigTokenFlag    string `toml:"config_token_flag"`
+	ConfigFile         string `toml:"config_file"`
+	ConfigFormat       string `toml:"config_format"`
+	ConfigTokenSaved   string `toml:"config_token_saved"`
+	ConfigTokenAbsent  string `toml:"config_token_absent"`
+	ConfigPathFailed   string `toml:"config_path_failed"`
+	ConfigReadFailed   string `toml:"config_read_failed"`
+	ConfigSaveFailed   string `toml:"config_save_failed"`
+	InvalidReturnType  string `toml:"invalid_return_type"`
+	TokenPrompt        string `toml:"token_prompt"`
+	TokenRequired      string `toml:"token_required"`
+	PassphrasePrompt   string `toml:"passphrase_prompt"`
+	PassphraseConfirm  string `toml:"passphrase_confirm"`
+	PassphraseRequired string `toml:"passphrase_required"`
+	PassphraseMismatch string `toml:"passphrase_mismatch"`
+	EncryptFailed      string `toml:"encrypt_failed"`
+	UnlockFailed       string `toml:"unlock_failed"`
+	ConfigLanguage     string `toml:"config_language"`
+	ConfigLanguageFlag string `toml:"config_language_flag"`
+	InvalidLanguage    string `toml:"invalid_language"`
+	SetupLanguage      string `toml:"setup_language"`
+	SetupLanguageHint  string `toml:"setup_language_hint"`
+	SetupTokenTitle    string `toml:"setup_token_title"`
+	SetupTokenGuide    string `toml:"setup_token_guide"`
+	SetupBrowserFailed string `toml:"setup_browser_failed"`
+}
+
+func Current(saved string) (Messages, error) {
+	return Load(Locale(saved))
+}
+
+func ConfiguredLocale(saved string) string {
+	if locale := NormalizeLocale(os.Getenv("HYPEHOST_LANG")); locale != "" {
+		return locale
+	}
+	return NormalizeLocale(saved)
+}
+
+func Locale(saved string) string {
+	if locale := ConfiguredLocale(saved); locale != "" {
+		return locale
+	}
+	for _, key := range []string{"HYPEHOST_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+		value := strings.TrimSpace(os.Getenv(key))
+		if value == "" {
+			continue
+		}
+		if locale := NormalizeLocale(value); locale != "" {
+			return locale
+		}
+		return defaultLocale
+	}
+	return defaultLocale
+}
+
+func NormalizeLocale(value string) string {
+	locale := strings.ToLower(strings.TrimSpace(value))
+	if end := strings.IndexAny(locale, "-_.@"); end >= 0 {
+		locale = locale[:end]
+	}
+	switch locale {
+	case "pt":
+		return defaultLocale
+	case "en", "es":
+		return locale
+	default:
+		return ""
+	}
+}
+
+func Load(locale string) (Messages, error) {
+	data, err := catalogs.ReadFile("locales/" + locale + ".toml")
+	if err != nil {
+		return Messages{}, fmt.Errorf("read translations for %s: %w", locale, err)
+	}
+	var messages Messages
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&messages); err != nil {
+		return Messages{}, fmt.Errorf("decode translations for %s: %w", locale, err)
+	}
+	return messages, nil
+}

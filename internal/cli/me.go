@@ -1,0 +1,78 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jeskesolutions/hypehost-cli/internal/api"
+	"github.com/jeskesolutions/hypehost-cli/internal/config"
+	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+)
+
+func newMeCommand(messages i18n.Messages) *cobra.Command {
+	return &cobra.Command{
+		Use:   "me",
+		Short: messages.Profile,
+		Long:  messages.ProfileHelp + "\n\n" + messages.DebugLogHelp,
+		Args:  noArgs(messages),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			prepared, err := prepareCommand(cmd, messages)
+			if err != nil {
+				return err
+			}
+			messages := prepared.messages
+			token := prepared.token
+			if token == "" {
+				token, err = apiToken(cmd, prepared.settings, messages)
+				if err != nil {
+					return err
+				}
+			}
+
+			if prepared.format != "" {
+				profile, err := fetchProfile(cmd.Context(), prepared.settings, token, messages)
+				if err != nil {
+					return err
+				}
+				return writeStructured(cmd.OutOrStdout(), prepared.format, profile, messages)
+			}
+
+			return showTerminal(cmd.Context(), cmd.OutOrStdout(), messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
+				profile, err := fetchProfile(ctx, prepared.settings, token, messages)
+				if err != nil {
+					return "", err
+				}
+				return profileText(profile, messages, styled), nil
+			})
+		},
+	}
+}
+
+func fetchProfile(ctx context.Context, settings config.Settings, token string, messages i18n.Messages) (api.Profile, error) {
+	client, closeLog, err := newAPIClient(settings.APIURL(), token, messages)
+	if err != nil {
+		return nil, err
+	}
+	defer closeLog()
+
+	profile, err := client.GetProfile(ctx)
+	if err != nil {
+		return nil, profileError(messages, err)
+	}
+	return profile, nil
+}
+
+func profileError(messages i18n.Messages, err error) error {
+	var status api.HTTPError
+	switch {
+	case errors.As(err, &status):
+		return fmt.Errorf(messages.HTTPStatus, status)
+	case errors.Is(err, api.ErrInvalidResponse):
+		return errors.New(messages.InvalidResponse)
+	default:
+		return errors.New(messages.RequestFailed)
+	}
+}

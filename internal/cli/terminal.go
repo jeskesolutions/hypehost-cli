@@ -1,0 +1,120 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/term"
+
+	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+)
+
+const (
+	accent = "\x1b[1;36m"
+	dim    = "\x1b[2m"
+	reset  = "\x1b[0m"
+)
+
+var spinnerFrames = [...]string{"◐", "◓", "◑", "◒"}
+
+type terminalTick struct{}
+
+type terminalResult struct {
+	text string
+	err  error
+}
+
+type terminalModel struct {
+	load    tea.Cmd
+	loading string
+	frame   int
+	result  terminalResult
+}
+
+func (m terminalModel) Init() tea.Cmd {
+	if m.load == nil {
+		return tea.Sequence(tea.Println(m.result.text), tea.Quit)
+	}
+	return tea.Batch(m.load, spin())
+}
+
+func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case terminalTick:
+		if m.load != nil {
+			m.frame = (m.frame + 1) % len(spinnerFrames)
+			return m, spin()
+		}
+	case terminalResult:
+		m.load = nil
+		m.result = msg
+		if msg.err != nil {
+			return m, tea.Quit
+		}
+		return m, tea.Sequence(tea.Println(msg.text), tea.Quit)
+	}
+	return m, nil
+}
+
+func (m terminalModel) View() tea.View {
+	if m.load == nil {
+		return tea.NewView("")
+	}
+	return tea.NewView(accent + spinnerFrames[m.frame] + reset + " " + m.loading)
+}
+
+func spin() tea.Cmd {
+	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return terminalTick{} })
+}
+
+func showTerminal(
+	ctx context.Context,
+	out io.Writer,
+	messages i18n.Messages,
+	loading string,
+	render func(context.Context, bool) (string, error),
+) error {
+	if !isTerminal(out) {
+		text, err := render(ctx, false)
+		if err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(out, tea.NewView(text).Content); err != nil {
+			return errors.New(messages.WriteFailed)
+		}
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	model := terminalModel{loading: loading}
+	if loading == "" {
+		text, err := render(ctx, true)
+		if err != nil {
+			return err
+		}
+		model.result.text = text
+	} else {
+		model.load = func() tea.Msg {
+			text, err := render(ctx, true)
+			return terminalResult{text: text, err: err}
+		}
+	}
+	result, err := tea.NewProgram(model, tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(nil)).Run()
+	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
+		return errors.New(messages.Interrupted)
+	}
+	if err != nil {
+		return errors.New(messages.WriteFailed)
+	}
+	return result.(terminalModel).result.err
+}
+
+func isTerminal(stream any) bool {
+	terminal, ok := stream.(interface{ Fd() uintptr })
+	return ok && term.IsTerminal(terminal.Fd())
+}

@@ -124,6 +124,9 @@ type Messages struct {
 	APIPathParameter    string `toml:"api_path_parameter"`
 	APILoading          string `toml:"api_loading"`
 	APIHTTPStatus       string `toml:"api_http_status"`
+	APIChallenge        string `toml:"api_challenge"`
+	APIUnauthorized     string `toml:"api_unauthorized"`
+	APIForbidden        string `toml:"api_forbidden"`
 	APIInvalidResponse  string `toml:"api_invalid_response"`
 	APIRequestFailed    string `toml:"api_request_failed"`
 	APIPage             string `toml:"api_page"`

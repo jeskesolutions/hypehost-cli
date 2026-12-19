@@ -161,6 +161,12 @@ func (c *Client) DoJSON(ctx context.Context, method, route, pattern string, quer
 
 	status = resp.StatusCode
 
+	// A Cloudflare Challenge Page is an edge response, even when its HTTP
+	// status also matches an ordinary API authorization error.
+	if strings.EqualFold(resp.Header.Get("CF-Mitigated"), "challenge") {
+		return status, hypeerrors.Wrap(hypeerrors.HTTPError(status), hypeerrors.ErrAPIChallenge, "")
+	}
+
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return status, hypeerrors.HTTPError(status)
 	}
@@ -189,6 +195,8 @@ func requestResult(status int, err error) string {
 		return "timeout"
 	case errors.Is(err, context.Canceled):
 		return "canceled"
+	case errors.Is(err, hypeerrors.ErrAPIChallenge):
+		return "cloudflare_challenge"
 	case status >= http.StatusMultipleChoices:
 		return "http_error"
 	case errors.Is(err, hypeerrors.ErrInvalidResponse):

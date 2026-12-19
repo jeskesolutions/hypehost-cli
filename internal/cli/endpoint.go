@@ -180,6 +180,10 @@ func fetchEndpoint(
 	status, err := client.DoJSON(ctx, request.method, request.route, request.pattern, request.query, body, &response)
 
 	if err != nil {
+		if accessErr := apiAccessError(messages, err); accessErr != nil {
+			return nil, accessErr
+		}
+
 		var httpErr hypeerrors.HTTPError
 
 		switch {

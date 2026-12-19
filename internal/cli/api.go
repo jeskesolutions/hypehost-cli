@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -84,4 +87,25 @@ func newAPIClient(ctx context.Context, baseURL, token string, messages i18n.Mess
 	}
 
 	return client, closeLog, nil
+}
+
+func apiAccessError(messages i18n.Messages, err error) error {
+	var response hypeerrors.HTTPError
+
+	if !errors.As(err, &response) {
+		return nil
+	}
+
+	status := response.StatusCode()
+
+	switch {
+	case errors.Is(err, hypeerrors.ErrAPIChallenge):
+		return hypeerrors.Wrap(err, hypeerrors.ErrAPIChallenge, fmt.Sprintf(messages.APIChallenge, status))
+	case status == http.StatusUnauthorized:
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIUnauthorized)
+	case status == http.StatusForbidden:
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIForbidden)
+	default:
+		return nil
+	}
 }

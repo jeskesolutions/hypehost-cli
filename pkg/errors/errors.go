@@ -15,6 +15,7 @@ const (
 	ErrInvalidURL      Kind = "invalid API URL"
 	ErrInvalidResponse Kind = "invalid API response"
 	ErrRequestFailed   Kind = "API request failed"
+	ErrAPIChallenge    Kind = "API request challenged by cloudflare"
 	ErrConfigPath      Kind = "could not locate config"
 	ErrReadConfig      Kind = "could not read config"
 	ErrWriteConfig     Kind = "could not save config"

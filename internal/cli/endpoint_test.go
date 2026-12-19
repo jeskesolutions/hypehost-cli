@@ -391,18 +391,19 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 		{"notifications list", messages.APIHTTPStatus, messages.APIInvalidResponse},
 	} {
 		t.Run(command.args+"/HTTP status", func(t *testing.T) {
+			const failureStatus = http.StatusServiceUnavailable
 			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
-				return &http.Response{StatusCode: http.StatusForbidden, Body: http.NoBody}, nil
+				return &http.Response{StatusCode: failureStatus, Body: http.NoBody}, nil
 			})
 			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
 			var status hypeerrors.HTTPError
 
 			if !errors.Is(err, hypeerrors.ErrRequestFailed) || !errors.As(err, &status) ||
-				status.StatusCode() != http.StatusForbidden {
-				t.Fatalf("expected a typed HTTP 403 error, got %v", err)
+				status.StatusCode() != failureStatus {
+				t.Fatalf("expected a typed HTTP %d error, got %v", failureStatus, err)
 			}
 
-			if want := fmt.Sprintf(command.statusMessage, http.StatusForbidden); err.Error() != want {
+			if want := fmt.Sprintf(command.statusMessage, failureStatus); err.Error() != want {
 				t.Errorf("got %q, want %q", err.Error(), want)
 			}
 		})

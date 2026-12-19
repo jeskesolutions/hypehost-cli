@@ -177,6 +177,10 @@ hypehost-cli config set --log-to-file
 
 The CLI writes one JSON record per line to `~/.config/hypehost-cli/hypehost-cli.log` on Linux and FreeBSD, respecting `XDG_CONFIG_HOME`, and to `%APPDATA%\hypehost-cli\hypehost-cli.log` on Windows. With file logging enabled, `--debug` sends HTTP diagnostics to that file. To turn file logging off, run `hypehost-cli config set --log-to-file=false`.
 
+### HTTP 403 from the API
+
+Run `hypehost-cli me --debug` to see the request status and result. The `cloudflare_challenge` result indicates that Cloudflare returned a browser challenge in place of the API response. The zone administrator can find the event for `/api/client/v1/me` in Security Events and review the challenge policy for API traffic. [How Cloudflare identifies challenge responses](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/)
+
 ## version and provenance
 
 Set `HYPEHOST_VERSION` to choose a published tag and `HYPEHOST_INSTALL_DIR` to set the installation directory. The PowerShell installer also accepts `-Version` and `-InstallDir`.

@@ -3,8 +3,11 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -113,5 +116,86 @@ func TestTokenStorageModes(t *testing.T) {
 
 	if requests != 4 {
 		t.Fatalf("expected four authenticated API requests, got %d", requests)
+	}
+}
+
+func TestSavedTokenAccessErrors(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	const token = "fixture-id|fixture-token"
+	t.Setenv("HYPEHOST_API_TOKEN", token)
+
+	if _, err := executeAPICommand(t, messages, "config set --token --return json", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("HYPEHOST_API_TOKEN", "")
+
+	cases := []struct {
+		name      string
+		status    int
+		challenge bool
+		wantKind  hypeerrors.Kind
+		want      string
+	}{
+		{"cloudflare", http.StatusForbidden, true, hypeerrors.ErrAPIChallenge, fmt.Sprintf(messages.APIChallenge, http.StatusForbidden)},
+		{"permissions", http.StatusForbidden, false, hypeerrors.ErrRequestFailed, messages.APIForbidden},
+		{"credentials", http.StatusUnauthorized, false, hypeerrors.ErrRequestFailed, messages.APIUnauthorized},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			logPath := filepath.Join(t.TempDir(), "http.log")
+			t.Setenv("HYPEHOST_DEBUG_LOG", logPath)
+			requests := 0
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				requests++
+
+				if req.Header.Get("Authorization") != "Bearer "+token {
+					t.Fatal("the request used a different credential from the saved token")
+				}
+
+				headers := make(http.Header)
+				headers.Set("Content-Type", "application/json")
+				body := `{"message":"access denied"}`
+
+				if test.challenge {
+					headers.Set("CF-Mitigated", "challenge")
+					headers.Set("Content-Type", "text/html")
+					body = "<html>browser challenge</html>"
+				}
+
+				return &http.Response{
+					StatusCode: test.status,
+					Header:     headers,
+					Body:       io.NopCloser(strings.NewReader(body)),
+				}, nil
+			})
+
+			for _, args := range []string{"me", "cloud list"} {
+				out, err := executeAPICommand(t, messages, args+" --return json", "")
+
+				if !errors.Is(err, test.wantKind) || !errors.Is(err, hypeerrors.HTTPError(test.status)) || err.Error() != test.want || out != "" {
+					t.Errorf("unexpected result for %q: stdout = %q, error = %v", args, out, err)
+				}
+			}
+
+			if requests != 2 {
+				t.Errorf("expected one request per command, got %d", requests)
+			}
+
+			data, err := os.ReadFile(logPath)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if strings.Contains(string(data), token) || strings.Contains(string(data), "browser challenge") {
+				t.Fatal("debug output contained a credential or response body")
+			}
+
+			if test.challenge && !strings.Contains(string(data), `"result":"cloudflare_challenge"`) {
+				t.Fatal("debug output did not identify the cloudflare challenge")
+			}
+		})
 	}
 }

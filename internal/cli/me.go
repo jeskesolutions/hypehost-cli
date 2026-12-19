@@ -75,6 +75,10 @@ func fetchProfile(ctx context.Context, settings config.Settings, token string, m
 }
 
 func profileError(messages i18n.Messages, err error) error {
+	if accessErr := apiAccessError(messages, err); accessErr != nil {
+		return accessErr
+	}
+
 	var status hypeerrors.HTTPError
 
 	switch {

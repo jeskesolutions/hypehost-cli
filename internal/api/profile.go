@@ -17,12 +17,12 @@ func (c *Client) GetProfile(ctx context.Context) (Profile, error) {
 	const route = "v1/me"
 	status, err := c.DoJSON(ctx, http.MethodGet, route, route, nil, nil, &profile)
 
-	if status != 0 && status != http.StatusOK {
-		return nil, hypeerrors.HTTPError(status)
-	}
-
 	if err != nil {
 		return nil, err
+	}
+
+	if status != http.StatusOK {
+		return nil, hypeerrors.HTTPError(status)
 	}
 
 	if profile == nil {

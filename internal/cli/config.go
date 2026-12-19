@@ -66,7 +66,7 @@ func newConfigCommand(messages i18n.Messages) *cobra.Command {
 
 func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 	var url, returnType, language string
-	var saveToken, protectToken bool
+	var saveToken, protectToken, logToFile bool
 	cmd := &cobra.Command{
 		Use:   "set",
 		Short: messages.ConfigSetHelp,
@@ -170,6 +170,10 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 					settings.Language = locale
 				}
 
+				if cmd.Flags().Changed("log-to-file") {
+					settings.LogToFile = logToFile
+				}
+
 				return nil
 			})
 
@@ -185,6 +189,7 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 	cmd.Flags().StringVar(&language, "language", "", messages.ConfigLanguageFlag)
 	cmd.Flags().BoolVar(&saveToken, "token", false, messages.ConfigTokenFlag)
 	cmd.Flags().BoolVar(&protectToken, "protect-token", false, messages.ConfigProtectTokenFlag)
+	cmd.Flags().BoolVar(&logToFile, "log-to-file", false, messages.ConfigLogFileFlag)
 
 	return cmd
 }
@@ -274,6 +279,7 @@ type configSummary struct {
 	URL            string `json:"url"`
 	ReturnType     string `json:"return_type"`
 	Language       string `json:"language,omitempty"`
+	LogToFile      bool   `json:"log_to_file"`
 	TokenSaved     bool   `json:"token_saved"`
 	TokenProtected bool   `json:"token_protected"`
 }
@@ -299,6 +305,7 @@ func showConfig(
 		URL:            settings.URL,
 		ReturnType:     settings.ReturnType,
 		Language:       settings.Language,
+		LogToFile:      settings.LogToFile,
 		TokenSaved:     settings.HasToken(),
 		TokenProtected: settings.EncryptedToken != "",
 	}
@@ -311,7 +318,13 @@ func showConfig(
 		header := title
 
 		if styled {
-			header = accent + header + reset
+			color := accent
+
+			if title == messages.ConfigSaved {
+				color = success
+			}
+
+			header = color + header + reset
 		}
 
 		lines := []string{
@@ -323,6 +336,12 @@ func showConfig(
 
 		if summary.Language != "" {
 			lines = append(lines, "  "+messages.ConfigLanguage+"  "+displayString(summary.Language))
+		}
+
+		if summary.LogToFile {
+			lines = append(lines, "  "+messages.ConfigLogFileEnabled)
+		} else {
+			lines = append(lines, "  "+messages.ConfigLogFileDisabled)
 		}
 
 		switch {

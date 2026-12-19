@@ -24,6 +24,7 @@ type Settings struct {
 	URL            string `toml:"url"`
 	ReturnType     string `toml:"return_type"`
 	Language       string `toml:"language,omitempty"`
+	LogToFile      bool   `toml:"log_to_file,omitempty"`
 	Token          string `toml:"token,omitempty"`
 	EncryptedToken string `toml:"token_encrypted,omitempty"`
 }

@@ -84,6 +84,12 @@ type Messages struct {
 	ConfigLanguageFlag string `toml:"config_language_flag"`
 	InvalidLanguage    string `toml:"invalid_language"`
 
+	DebugFlag             string `toml:"debug_flag"`
+	LogFileFailed         string `toml:"log_file_failed"`
+	ConfigLogFileFlag     string `toml:"config_log_file_flag"`
+	ConfigLogFileEnabled  string `toml:"config_log_file_enabled"`
+	ConfigLogFileDisabled string `toml:"config_log_file_disabled"`
+
 	SetupTitle         string `toml:"setup_title"`
 	SetupIntro         string `toml:"setup_intro"`
 	SetupIntroLanguage string `toml:"setup_intro_language"`

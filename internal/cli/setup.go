@@ -133,7 +133,7 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 		return configError(p.messages, path, err)
 	}
 
-	return showSetupText(cmd, p.messages, p.messages.SetupComplete)
+	return showNotice(cmd.Context(), cmd.ErrOrStderr(), p.messages, success, p.messages.SetupComplete)
 }
 
 func guideTokenCreation(cmd *cobra.Command, messages i18n.Messages, apiURL string) error {
@@ -150,7 +150,7 @@ func guideTokenCreation(cmd *cobra.Command, messages i18n.Messages, apiURL strin
 	}
 
 	if err := openBrowser(link); err != nil {
-		return showSetupText(cmd, messages, messages.SetupBrowserFailed)
+		return showNotice(cmd.Context(), cmd.ErrOrStderr(), messages, warning, messages.SetupBrowserFailed)
 	}
 
 	return nil

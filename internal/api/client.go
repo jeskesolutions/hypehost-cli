@@ -7,12 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"runtime/debug"
 	"strings"
 	"time"
+
+	"go.uber.org/zap"
 
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
@@ -26,12 +27,12 @@ type Client struct {
 	token     string
 	userAgent string
 	http      *http.Client
-	logger    *log.Logger
+	logger    *zap.Logger
 }
 
 // NewClient creates a client with a 15-second request timeout. A nil logger
 // disables HTTP diagnostics.
-func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
+func NewClient(baseURL, token string, logger *zap.Logger) (*Client, error) {
 	endpoint, err := ParseBaseURL(baseURL)
 
 	if err != nil {
@@ -95,14 +96,18 @@ func ParseBaseURL(baseURL string) (*url.URL, error) {
 // omits the request body. A nil output or HTTP 204 skips JSON decoding.
 // A response outside the 2xx range returns a typed HTTP error. The status is
 // zero if the request fails before receiving a response.
-// Diagnostics log the route. Use a credential-free route and pass query values
-// separately.
-func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Values, input, output any) (status int, err error) {
+// Diagnostics log the route pattern so path parameters stay out of the log.
+func (c *Client) DoJSON(ctx context.Context, method, route, pattern string, query url.Values, input, output any) (status int, err error) {
 	if c.logger != nil {
 		started := time.Now()
 		defer func() {
-			c.logger.Printf("method=%s route=%q status=%d duration=%s result=%s",
-				method, route, status, time.Since(started).Round(time.Microsecond), requestResult(status, err))
+			c.logger.Debug("HTTP",
+				zap.String("method", method),
+				zap.String("route", pattern),
+				zap.Int("status", status),
+				zap.Duration("duration", time.Since(started).Round(time.Microsecond)),
+				zap.String("result", requestResult(status, err)),
+			)
 		}()
 	}
 

@@ -2,7 +2,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/cli"
@@ -10,7 +9,7 @@ import (
 
 func main() {
 	if err := cli.Execute(); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, err)
+		cli.PrintError(err)
 		os.Exit(1)
 	}
 }

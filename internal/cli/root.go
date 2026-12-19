@@ -21,15 +21,9 @@ const logo = `    ##                 _    _                  _    _           _
 
 // Execute loads the active language and runs the command selected by the arguments.
 func Execute() error {
-	var language string
-
-	if path, err := config.Path(); err == nil {
-		if settings, err := config.Read(path); err == nil {
-			language = settings.Language
-		}
-	}
-
-	messages, err := i18n.Current(language)
+	path, _ := config.Path()
+	settings, _ := config.Read(path)
+	messages, err := i18n.Current(settings.Language)
 
 	if err != nil {
 		return err
@@ -37,7 +31,7 @@ func Execute() error {
 
 	cobra.MousetrapHelpText = messages.OpenInTerminal + "\n"
 
-	return newRootCommand(messages).Execute()
+	return executeWithLogs(newRootCommand(messages), path, settings.LogToFile, messages)
 }
 
 func newRootCommand(messages i18n.Messages) *cobra.Command {
@@ -67,6 +61,7 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 		},
 	}
 	root.PersistentFlags().String("return", "", messages.ReturnOption)
+	root.PersistentFlags().Bool("debug", false, messages.DebugFlag)
 	root.AddCommand(newMeCommand(messages), newConfigCommand(messages), newUpdateCommand(messages))
 	addAPICommands(root, messages)
 	localizeCobra(root, messages)

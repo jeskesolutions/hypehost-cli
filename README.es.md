@@ -163,7 +163,19 @@ Por defecto, el CLI guarda el token en texto plano en `token`. La opción `--pro
 | `HYPEHOST_API_TOKEN` | proporciona un token bearer con prioridad sobre el token guardado. |
 | `HYPEHOST_LANG` | sustituye el idioma guardado. |
 | `HYPEHOST_CONFIG_PASSPHRASE` | proporciona la contraseña para proteger o desbloquear el token en scripts. |
-| `HYPEHOST_DEBUG_LOG` | registra el método, la ruta, el estado, la duración y el resultado HTTP en un archivo local. |
+| `HYPEHOST_DEBUG_LOG` | guarda el diagnóstico HTTP en un archivo separado en la ruta indicada. |
+
+## registros y colores
+
+En la terminal, los errores aparecen en rojo, las confirmaciones en verde, los avisos en amarillo y los mensajes de depuración en magenta. Usa `hypehost-cli me --debug` para ver el diagnóstico HTTP en stderr. Los registros HTTP incluyen el método, el patrón de la ruta, el estado, la duración y el resultado. La salida de `--return` sigue disponible en stdout para los scripts.
+
+Activa el registro en archivo desde la configuración para guardar los registros de los comandos.
+
+```sh
+hypehost-cli config set --log-to-file
+```
+
+El CLI escribe un registro JSON por línea en `~/.config/hypehost-cli/hypehost-cli.log` en Linux y FreeBSD, respetando `XDG_CONFIG_HOME`, y en `%APPDATA%\hypehost-cli\hypehost-cli.log` en Windows. Al activar el registro en archivo, `--debug` guarda allí el diagnóstico HTTP. Para desactivarlo, ejecuta `hypehost-cli config set --log-to-file=false`.
 
 ## versión y procedencia
 

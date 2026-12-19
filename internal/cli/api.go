@@ -1,13 +1,12 @@
 package cli
 
 import (
-	"io"
-	"log"
+	"context"
 	"os"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
+	"go.uber.org/zap"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
@@ -61,27 +60,28 @@ func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.M
 	return token, nil
 }
 
-// newAPIClient enables diagnostics when HYPEHOST_DEBUG_LOG is set. Call the
-// returned cleanup function after the request to close the log file.
-func newAPIClient(baseURL, token string, messages i18n.Messages) (*api.Client, func(), error) {
-	logger := log.New(io.Discard, "", log.LstdFlags|log.Lmicroseconds)
+// newAPIClient uses the command's debug logger. HYPEHOST_DEBUG_LOG can also
+// direct HTTP diagnostics to a separate file for this request.
+func newAPIClient(ctx context.Context, baseURL, token string, messages i18n.Messages) (*api.Client, func(), error) {
+	logger, _ := ctx.Value(debugLoggerKey{}).(*zap.Logger)
+	closeLog := func() {}
+
+	if path := os.Getenv("HYPEHOST_DEBUG_LOG"); path != "" {
+		var err error
+		logger, closeLog, err = openLog(path)
+
+		if err != nil {
+			return nil, nil, hypeerrors.Wrap(err, hypeerrors.ErrDebugLog, messages.DebugLogFailed)
+		}
+	}
+
 	client, err := api.NewClient(baseURL, token, logger)
 
 	if err != nil {
+		closeLog()
+
 		return nil, nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, messages.InvalidURL)
 	}
 
-	path := os.Getenv("HYPEHOST_DEBUG_LOG")
-
-	if path == "" {
-		return client, func() {}, nil
-	}
-
-	file, err := tea.LogToFileWith(path, "HTTP", logger)
-
-	if err != nil {
-		return nil, nil, hypeerrors.Wrap(err, hypeerrors.ErrDebugLog, messages.DebugLogFailed)
-	}
-
-	return client, func() { _ = file.Close() }, nil
+	return client, closeLog, nil
 }

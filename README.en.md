@@ -163,7 +163,19 @@ By default, the CLI saves the token as plaintext in `token`. The `--protect-toke
 | `HYPEHOST_API_TOKEN` | supplies a bearer token that takes precedence over the saved token. |
 | `HYPEHOST_LANG` | overrides the saved language. |
 | `HYPEHOST_CONFIG_PASSPHRASE` | supplies the passphrase to protect or unlock the token in scripts. |
-| `HYPEHOST_DEBUG_LOG` | writes the HTTP method, route, status, duration, and result to a local log file. |
+| `HYPEHOST_DEBUG_LOG` | writes HTTP diagnostics to a separate file at the specified path. |
+
+## logs and colors
+
+In a terminal, errors appear in red, confirmations in green, warnings in yellow, and debug messages in magenta. Use `hypehost-cli me --debug` to view HTTP diagnostics on stderr. HTTP records contain the method, route pattern, status, duration, and result. Output from `--return` stays on stdout for scripts.
+
+Enable file logging in the configuration to save command logs.
+
+```sh
+hypehost-cli config set --log-to-file
+```
+
+The CLI writes one JSON record per line to `~/.config/hypehost-cli/hypehost-cli.log` on Linux and FreeBSD, respecting `XDG_CONFIG_HOME`, and to `%APPDATA%\hypehost-cli\hypehost-cli.log` on Windows. With file logging enabled, `--debug` sends HTTP diagnostics to that file. To turn file logging off, run `hypehost-cli config set --log-to-file=false`.
 
 ## version and provenance
 

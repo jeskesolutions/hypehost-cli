@@ -54,7 +54,7 @@ func writeTitle(text *strings.Builder, title string, styled bool) {
 	rule := strings.Repeat("─", len([]rune(title)))
 
 	if styled {
-		title = accent + title + reset
+		title = success + title + reset
 		rule = dim + rule + reset
 	}
 

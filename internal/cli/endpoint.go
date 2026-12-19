@@ -20,10 +20,11 @@ import (
 var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 
 type endpointRequest struct {
-	method string
-	route  string
-	query  url.Values
-	body   map[string]json.RawMessage
+	method  string
+	route   string
+	pattern string
+	query   url.Values
+	body    map[string]json.RawMessage
 }
 
 func newEndpointCommand(operation endpoint, name string, messages i18n.Messages) *cobra.Command {
@@ -77,7 +78,7 @@ func newEndpointCommand(operation endpoint, name string, messages i18n.Messages)
 				route = strings.Replace(route, "{"+param+"}", url.PathEscape(args[i]), 1)
 			}
 
-			request := endpointRequest{method: operation.method, route: route, query: query, body: body}
+			request := endpointRequest{method: operation.method, route: route, pattern: operation.route, query: query, body: body}
 
 			return runEndpoint(cmd, operation.command, messages, request)
 		},
@@ -161,7 +162,7 @@ func fetchEndpoint(
 	request endpointRequest,
 ) (json.RawMessage, error) {
 	messages := prepared.messages
-	client, closeLog, err := newAPIClient(prepared.settings.APIURL(), token, messages)
+	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token, messages)
 
 	if err != nil {
 		return nil, err
@@ -176,7 +177,7 @@ func fetchEndpoint(
 		body = request.body
 	}
 
-	status, err := client.DoJSON(ctx, request.method, request.route, request.query, body, &response)
+	status, err := client.DoJSON(ctx, request.method, request.route, request.pattern, request.query, body, &response)
 
 	if err != nil {
 		var httpErr hypeerrors.HTTPError

@@ -85,7 +85,7 @@ func runUpdate(cmd *cobra.Command, messages i18n.Messages) error {
 		text := fmt.Sprintf(message, result.Version)
 
 		if styled {
-			text = accent + text + reset
+			text = success + text + reset
 		}
 
 		return text, nil

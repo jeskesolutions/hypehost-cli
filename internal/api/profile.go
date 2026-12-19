@@ -14,7 +14,8 @@ type Profile map[string]json.RawMessage
 // GetProfile returns the account details available to the authenticated token.
 func (c *Client) GetProfile(ctx context.Context) (Profile, error) {
 	var profile Profile
-	status, err := c.DoJSON(ctx, http.MethodGet, "v1/me", nil, nil, &profile)
+	const route = "v1/me"
+	status, err := c.DoJSON(ctx, http.MethodGet, route, route, nil, nil, &profile)
 
 	if status != 0 && status != http.StatusOK {
 		return nil, hypeerrors.HTTPError(status)

@@ -57,7 +57,7 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 }
 
 func fetchProfile(ctx context.Context, settings config.Settings, token string, messages i18n.Messages) (api.Profile, error) {
-	client, closeLog, err := newAPIClient(settings.APIURL(), token, messages)
+	client, closeLog, err := newAPIClient(ctx, settings.APIURL(), token, messages)
 
 	if err != nil {
 		return nil, err

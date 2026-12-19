@@ -163,7 +163,19 @@ Por padrão, o token é salvo em texto simples no campo `token`. A opção `--pr
 | `HYPEHOST_API_TOKEN` | fornece o token bearer com prioridade sobre o token salvo. |
 | `HYPEHOST_LANG` | substitui o idioma salvo. |
 | `HYPEHOST_CONFIG_PASSPHRASE` | fornece a senha para proteger ou desbloquear o token em automações. |
-| `HYPEHOST_DEBUG_LOG` | grava o diagnóstico HTTP em um arquivo local com método, rota, status, duração e resultado. |
+| `HYPEHOST_DEBUG_LOG` | grava o diagnóstico HTTP em um arquivo separado no caminho indicado. |
+
+## logs e cores
+
+No terminal, erros aparecem em vermelho, confirmações em verde, avisos em amarelo e mensagens de debug em magenta. Use `hypehost-cli me --debug` para ver o diagnóstico HTTP em stderr. Os registros HTTP se limitam a método, rota com marcadores, status, duração e resultado. A saída de `--return` continua disponível em stdout para scripts.
+
+Para salvar os logs de comandos em arquivo, ative a opção na configuração.
+
+```sh
+hypehost-cli config set --log-to-file
+```
+
+O CLI grava um registro JSON por linha em `~/.config/hypehost-cli/hypehost-cli.log` no Linux e no FreeBSD, respeitando `XDG_CONFIG_HOME`, e em `%APPDATA%\hypehost-cli\hypehost-cli.log` no Windows. Com a gravação ativa, `--debug` envia o diagnóstico HTTP para esse arquivo. Para desativá-la, use `hypehost-cli config set --log-to-file=false`.
 
 ## versão e procedência
 

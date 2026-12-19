@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,9 +16,13 @@ import (
 )
 
 const (
-	accent = "\x1b[1;36m"
-	dim    = "\x1b[2m"
-	reset  = "\x1b[0m"
+	accent     = "\x1b[1;36m"
+	success    = "\x1b[1;32m"
+	failure    = "\x1b[1;31m"
+	warning    = "\x1b[1;33m"
+	debugColor = "\x1b[1;35m"
+	dim        = "\x1b[2m"
+	reset      = "\x1b[0m"
 )
 
 var spinnerFrames = [...]string{"◐", "◓", "◑", "◒"}
@@ -138,4 +143,23 @@ func isTerminal(stream any) bool {
 	terminal, ok := stream.(interface{ Fd() uintptr })
 
 	return ok && term.IsTerminal(terminal.Fd())
+}
+
+func showNotice(ctx context.Context, out io.Writer, messages i18n.Messages, color, text string) error {
+	return showTerminal(ctx, out, messages, "", func(_ context.Context, styled bool) (string, error) {
+		if styled {
+			text = color + text + reset
+		}
+
+		return text, nil
+	})
+}
+
+// PrintError renders a command error on stderr with the terminal error color.
+func PrintError(err error) {
+	text := displayString(err.Error())
+
+	if err := showNotice(context.Background(), os.Stderr, i18n.Messages{}, failure, text); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, tea.NewView(text).Content)
+	}
 }

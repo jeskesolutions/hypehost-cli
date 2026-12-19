@@ -17,10 +17,16 @@ import (
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
+const testProfilePath = "/api/client/v1/me"
+
 type apiTestTransport func(*http.Request) (*http.Response, error)
 
 func (send apiTestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return send(req)
+}
+
+func testProfileResponse() *http.Response {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"name":"Gabriel"}`))}
 }
 
 func testAPIEnvironment(t *testing.T) i18n.Messages {
@@ -193,8 +199,8 @@ func TestAPICatalogCommands(t *testing.T) {
 				calls++
 				request := req.Method + " " + strings.TrimPrefix(req.URL.RequestURI(), "/api/client/")
 
-				if req.URL.Host != "example.invalid" || request != test.request {
-					t.Errorf("got %q, want %q", request, test.request)
+				if req.URL.Host != "example.invalid" {
+					t.Errorf("unexpected HTTP host: %q", req.URL.Host)
 				}
 
 				if req.Header.Get("Authorization") != "Bearer test-token" ||
@@ -206,6 +212,18 @@ func TestAPICatalogCommands(t *testing.T) {
 
 				if version, ok := strings.CutPrefix(agent, "HypeHost-CLI/"); !ok || version == "" {
 					t.Errorf("expected a versioned User-Agent, got %q", agent)
+				}
+
+				if calls == 1 {
+					if request != "GET v1/me" || req.Body != nil {
+						t.Errorf("first request must retrieve the profile, got %q", request)
+					}
+
+					return testProfileResponse(), nil
+				}
+
+				if request != test.request {
+					t.Errorf("got %q, want %q", request, test.request)
 				}
 
 				if req.Body != nil {
@@ -228,7 +246,7 @@ func TestAPICatalogCommands(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if calls != 1 || !sameJSON(output, reply) {
+			if calls != 2 || !sameJSON(output, reply) {
 				t.Errorf("got %d requests and output %q", calls, output)
 			}
 		})
@@ -245,6 +263,10 @@ func sameJSON(a, b string) bool {
 func TestEndpointOutput(t *testing.T) {
 	messages := testAPIEnvironment(t)
 	http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path == testProfilePath {
+			return testProfileResponse(), nil
+		}
+
 		if req.Method == http.MethodDelete {
 			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
 		}
@@ -321,7 +343,11 @@ func TestEndpointQuantityOutput(t *testing.T) {
 
 	for _, test := range cases {
 		t.Run(test.command, func(t *testing.T) {
-			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.Path == testProfilePath {
+					return testProfileResponse(), nil
+				}
+
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(strings.NewReader(test.response)),
@@ -349,6 +375,58 @@ func TestEndpointQuantityOutput(t *testing.T) {
 				if format == "json" && !sameJSON(output, test.response) {
 					t.Errorf("JSON output changed the API data: %s", output)
 				}
+			}
+		})
+	}
+}
+
+func TestEndpointGreetingPrecedesAction(t *testing.T) {
+	testAPIEnvironment(t)
+
+	for _, test := range []struct {
+		locale   string
+		profile  string
+		greeting string
+	}{
+		{"pt-BR", `{"name":"João"}`, "olá, João. vamos solicitar uma ação de energia."},
+		{"en", `{"name":"João"}`, "hello, João. let's request a power action."},
+		{"es", `{"name":"João"}`, "hola, João. vamos a solicitar una acción de energía."},
+		{"es", `{"name":null}`, "vamos a solicitar una acción de energía."},
+		{"en", `{"name":"João\u001b[31m"}`, `hello, João\x1b[31m. let's request a power action.`},
+	} {
+		t.Run(test.locale, func(t *testing.T) {
+			t.Setenv("HYPEHOST_LANG", test.locale)
+			messages, err := i18n.Load(test.locale)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var stdout bytes.Buffer
+			cmd := newRootCommand(messages)
+			cmd.SetArgs([]string{"cloud", "power", "a1b2c3d4", "--action", "restart"})
+			cmd.SetOut(&stdout)
+			calls := 0
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+
+				if calls == 1 {
+					if req.URL.Path != testProfilePath || req.Method != http.MethodGet {
+						t.Errorf("expected the first request to retrieve the profile, got %s %s", req.Method, req.URL.Path)
+					}
+
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(test.profile))}, nil
+				}
+
+				if !strings.Contains(stdout.String(), test.greeting+"\n") {
+					t.Errorf("no greeting when the action began: %q", stdout.String())
+				}
+
+				return &http.Response{StatusCode: http.StatusAccepted, Body: io.NopCloser(strings.NewReader(`{"status":"queued"}`))}, nil
+			})
+
+			if err := cmd.ExecuteContext(t.Context()); err != nil || calls != 2 {
+				t.Fatalf("expected a completed action with two requests, got %d (%v)", calls, err)
 			}
 		})
 	}
@@ -392,7 +470,11 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 	} {
 		t.Run(command.args+"/HTTP status", func(t *testing.T) {
 			const failureStatus = http.StatusServiceUnavailable
-			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				if command.args != "me" && req.URL.Path == testProfilePath {
+					return testProfileResponse(), nil
+				}
+
 				return &http.Response{StatusCode: failureStatus, Body: http.NoBody}, nil
 			})
 			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
@@ -408,7 +490,11 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 			}
 		})
 		t.Run(command.args+"/invalid JSON", func(t *testing.T) {
-			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
+				if command.args != "me" && req.URL.Path == testProfilePath {
+					return testProfileResponse(), nil
+				}
+
 				return &http.Response{
 					StatusCode: http.StatusOK,
 					Body:       io.NopCloser(strings.NewReader("{invalid")),

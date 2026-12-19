@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
@@ -127,9 +128,22 @@ func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, req
 	}
 
 	messages = prepared.messages
+	client, closeLog, err := newAPIClient(cmd.Context(), prepared.settings.APIURL(), token.value, messages)
+
+	if err != nil {
+		return err
+	}
+
+	defer closeLog()
+
+	description := messages.APICommands[command]
+
+	if err := checkEndpointProfile(cmd, client, prepared, token, description); err != nil {
+		return err
+	}
 
 	if prepared.format != "" {
-		response, err := fetchEndpoint(cmd.Context(), prepared, token, request)
+		response, err := fetchEndpoint(cmd.Context(), client, prepared, token, request)
 
 		if err != nil {
 			return err
@@ -144,32 +158,52 @@ func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, req
 		messages,
 		messages.APILoading,
 		func(ctx context.Context, styled bool) (string, error) {
-			response, err := fetchEndpoint(ctx, prepared, token, request)
+			response, err := fetchEndpoint(ctx, client, prepared, token, request)
 
 			if err != nil {
 				return "", err
 			}
 
-			return endpointText(messages.APICommands[command], response, styled), nil
+			return endpointText(description, response, styled), nil
 		},
 	)
 }
 
+// checkEndpointProfile verifies the token and renders the greeting before the action starts.
+func checkEndpointProfile(cmd *cobra.Command, client *api.Client, prepared preparedCommand, token commandToken, action string) error {
+	out := cmd.OutOrStdout()
+
+	if prepared.format != "" {
+		out = cmd.ErrOrStderr()
+
+		if !isTerminal(out) {
+			_, err := fetchProfile(cmd.Context(), client, prepared, token)
+
+			return err
+		}
+	}
+
+	messages := prepared.messages
+
+	return showTerminal(cmd.Context(), out, messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
+		profile, err := fetchProfile(ctx, client, prepared, token)
+
+		if err != nil {
+			return "", err
+		}
+
+		return profileGreeting(profile, messages, action, styled), nil
+	})
+}
+
 func fetchEndpoint(
 	ctx context.Context,
+	client *api.Client,
 	prepared preparedCommand,
 	token commandToken,
 	request endpointRequest,
 ) (json.RawMessage, error) {
 	messages := prepared.messages
-	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token.value, messages)
-
-	if err != nil {
-		return nil, err
-	}
-
-	defer closeLog()
-
 	var response json.RawMessage
 	var body any
 

@@ -149,11 +149,20 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 			t.Setenv("HYPEHOST_DEBUG_LOG", logPath)
 			t.Setenv(passphraseEnv, "fixture-passphrase")
 			requests := 0
+			profileOK := false
 			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
 				requests++
 
 				if req.Header.Get("Authorization") != "Bearer "+token {
 					t.Fatal("the request used a different credential from the saved token")
+				}
+
+				if profileOK && req.URL.Path == testProfilePath {
+					return testProfileResponse(), nil
+				}
+
+				if !profileOK && req.URL.Path != testProfilePath {
+					t.Fatalf("an action was attempted without a validated profile: %s", req.URL.Path)
 				}
 
 				headers := make(http.Header)
@@ -173,7 +182,15 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 				}, nil
 			})
 
-			for _, args := range []string{"me", "cloud list"} {
+			for _, command := range []struct {
+				args      string
+				profileOK bool
+			}{
+				{args: "me"},
+				{args: "cloud power a1b2c3d4 --action restart"},
+				{args: "cloud power a1b2c3d4 --action restart", profileOK: true},
+			} {
+				profileOK = command.profileOK
 				t.Setenv("HYPEHOST_API_TOKEN", token)
 				save := "config set --token --language en --return-type yaml --return json"
 
@@ -186,10 +203,10 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 				}
 
 				t.Setenv("HYPEHOST_API_TOKEN", "")
-				out, err := executeAPICommand(t, messages, args+" --return json", "")
+				out, err := executeAPICommand(t, messages, command.args+" --return json", "")
 
 				if !errors.Is(err, test.wantKind) || !errors.Is(err, hypeerrors.HTTPError(test.status)) || err.Error() != test.want || out != "" {
-					t.Errorf("unexpected result for %q: stdout = %q, error = %v", args, out, err)
+					t.Errorf("unexpected result for %q: stdout = %q, error = %v", command.args, out, err)
 				}
 
 				settings, err := config.Read(path)
@@ -199,12 +216,12 @@ func TestSavedTokenAccessErrors(t *testing.T) {
 				}
 
 				if settings.HasToken() == test.remove || settings.Language != "en" || settings.ReturnType != "yaml" {
-					t.Fatalf("unexpected configuration after %q: token present = %t, language = %q, return type = %q", args, settings.HasToken(), settings.Language, settings.ReturnType)
+					t.Fatalf("unexpected configuration after %q: token present = %t, language = %q, return type = %q", command.args, settings.HasToken(), settings.Language, settings.ReturnType)
 				}
 			}
 
-			if requests != 2 {
-				t.Errorf("expected one request per command, got %d", requests)
+			if requests != 4 {
+				t.Errorf("expected three profile requests and one action, got %d requests", requests)
 			}
 
 			data, err := os.ReadFile(logPath)

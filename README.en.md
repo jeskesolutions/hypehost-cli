@@ -90,6 +90,8 @@ The first time you run the CLI in a terminal, it displays **initial setup** and 
 
 ## commands
 
+Before running an API command, the CLI calls `GET /api/client/v1/me` to verify the token. In a terminal, it greets you by name and announces the action. If the profile request fails, the CLI stops before running the action.
+
 | command | result |
 | --- | --- |
 | `hypehost-cli me` | shows your name, email address, and the data available to your token. |

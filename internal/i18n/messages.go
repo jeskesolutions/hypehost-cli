@@ -19,7 +19,7 @@ const defaultLocale = "pt-BR"
 var catalogs embed.FS
 
 // Messages contains the CLI text for one locale. APICommands uses full
-// space-separated command paths as keys.
+// space-separated command paths as keys and infinitive phrases as descriptions.
 type Messages struct {
 	Root               string `toml:"root"`
 	Profile            string `toml:"profile"`
@@ -119,6 +119,9 @@ type Messages struct {
 	ConfigTokenProtected   string `toml:"config_token_protected"`
 	ConfigTokenChanged     string `toml:"config_token_changed"`
 	UnlockPrompt           string `toml:"unlock_prompt"`
+
+	APIGreeting          string `toml:"api_greeting"`
+	APIGreetingAnonymous string `toml:"api_greeting_anonymous"`
 
 	APIArgumentCount    string `toml:"api_argument_count"`
 	APIPathParameter    string `toml:"api_path_parameter"`

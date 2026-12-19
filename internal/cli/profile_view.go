@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,23 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 )
+
+func profileGreeting(profile api.Profile, messages i18n.Messages, action string, styled bool) string {
+	var name string
+	var greeting string
+
+	if err := json.Unmarshal(profile["name"], &name); err == nil && strings.TrimSpace(name) != "" {
+		greeting = fmt.Sprintf(messages.APIGreeting, displayString(strings.TrimSpace(name)), action)
+	} else {
+		greeting = fmt.Sprintf(messages.APIGreetingAnonymous, action)
+	}
+
+	if styled {
+		greeting = accent + greeting + reset
+	}
+
+	return greeting
+}
 
 func profileText(profile api.Profile, messages i18n.Messages, styled bool) string {
 	var text strings.Builder

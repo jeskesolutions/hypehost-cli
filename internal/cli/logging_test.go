@@ -67,6 +67,10 @@ func TestCommandLogs(t *testing.T) {
 	)
 	status := http.StatusOK
 	http.DefaultTransport = apiTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == testProfilePath {
+			return testProfileResponse(), nil
+		}
+
 		if !strings.HasSuffix(request.URL.Path, "/services/cloud/"+service) {
 			t.Fatalf("unexpected HTTP request: %s", request.URL.Path)
 		}
@@ -77,7 +81,7 @@ func TestCommandLogs(t *testing.T) {
 	stdout, stderr, err := executeLoggedCommand(t, messages, command)
 
 	if err != nil || !json.Valid([]byte(stdout)) || !strings.Contains(stderr, "debug") ||
-		!strings.Contains(stderr, "v1/services/cloud/{service}") || strings.Contains(stderr, service) ||
+		!strings.Contains(stderr, "v1/me") || !strings.Contains(stderr, "v1/services/cloud/{service}") || strings.Contains(stderr, service) ||
 		strings.Contains(stderr, "private-response") || strings.Contains(stderr, "test-token") {
 		t.Fatalf("terminal debug or structured output was incorrect: stdout = %q, stderr = %q, err = %v", stdout, stderr, err)
 	}
@@ -117,7 +121,7 @@ func TestCommandLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, secret := range []string{service, "private-response", "test-token", "private-argument"} {
+	for _, secret := range []string{service, "Gabriel", "private-response", "test-token", "private-argument"} {
 		if bytes.Contains(contents, []byte(secret)) {
 			t.Errorf("log file contains a private fixture value")
 		}
@@ -136,10 +140,11 @@ func TestCommandLogs(t *testing.T) {
 		got = append(got, entry)
 	}
 
-	if len(got) != 6 || got[0].Level != "info" || got[0].Command != "hypehost-cli config set" ||
-		got[1].Level != "debug" || got[1].Route != "v1/services/cloud/{service}" || got[1].Status != http.StatusOK ||
-		got[2].Level != "info" || got[3].Status != http.StatusUnauthorized ||
-		got[4].Level != "error" || got[5].Kind != string(hypeerrors.ErrInvalidInput) {
+	if len(got) != 8 || got[0].Level != "info" || got[0].Command != "hypehost-cli config set" ||
+		got[1].Level != "debug" || got[1].Route != "v1/me" || got[1].Status != http.StatusOK ||
+		got[2].Level != "debug" || got[2].Route != "v1/services/cloud/{service}" || got[2].Status != http.StatusOK ||
+		got[3].Level != "info" || got[4].Route != "v1/me" || got[4].Status != http.StatusOK ||
+		got[5].Status != http.StatusUnauthorized || got[6].Level != "error" || got[7].Kind != string(hypeerrors.ErrInvalidInput) {
 		t.Fatalf("unexpected logged events: %+v", got)
 	}
 

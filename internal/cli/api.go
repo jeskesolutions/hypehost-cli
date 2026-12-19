@@ -71,7 +71,7 @@ func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.M
 }
 
 // newAPIClient uses the command's debug logger. HYPEHOST_DEBUG_LOG can also
-// direct HTTP diagnostics to a separate file for this request.
+// direct HTTP diagnostics to a separate file for the command.
 func newAPIClient(ctx context.Context, baseURL, token string, messages i18n.Messages) (*api.Client, func(), error) {
 	logger, _ := ctx.Value(debugLoggerKey{}).(*zap.Logger)
 	closeLog := func() {}

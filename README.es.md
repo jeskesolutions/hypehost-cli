@@ -90,6 +90,8 @@ La primera vez que ejecutes el CLI en una terminal, verás **configuración inic
 
 ## comandos
 
+Antes de ejecutar un comando de la API, el CLI consulta `GET /api/client/v1/me` para validar el token. En la terminal, te saluda por tu nombre y anuncia la acción. Si la consulta falla, el CLI se detiene antes de ejecutar la acción.
+
 | comando | resultado |
 | --- | --- |
 | `hypehost-cli me` | muestra tu nombre, correo electrónico y los datos disponibles para tu token. |

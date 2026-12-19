@@ -32,39 +32,48 @@ func newMeCommand(messages i18n.Messages) *cobra.Command {
 				return err
 			}
 
+			client, closeLog, err := newAPIClient(cmd.Context(), prepared.settings.APIURL(), token.value, messages)
+
+			if err != nil {
+				return err
+			}
+
+			defer closeLog()
+
 			if prepared.format != "" {
-				profile, err := fetchProfile(cmd.Context(), prepared, token)
+				profile, err := fetchProfile(cmd.Context(), client, prepared, token)
 
 				if err != nil {
 					return err
+				}
+
+				if out := cmd.ErrOrStderr(); isTerminal(out) {
+					greeting := profileGreeting(profile, messages, messages.Profile, false)
+
+					if err := showNotice(cmd.Context(), out, messages, accent, greeting); err != nil {
+						return err
+					}
 				}
 
 				return writeStructured(cmd.OutOrStdout(), prepared.format, profile, messages)
 			}
 
 			return showTerminal(cmd.Context(), cmd.OutOrStdout(), messages, messages.ProfileLoading, func(ctx context.Context, styled bool) (string, error) {
-				profile, err := fetchProfile(ctx, prepared, token)
+				profile, err := fetchProfile(ctx, client, prepared, token)
 
 				if err != nil {
 					return "", err
 				}
 
-				return profileText(profile, messages, styled), nil
+				greeting := profileGreeting(profile, messages, messages.Profile, styled)
+
+				return greeting + "\n\n" + profileText(profile, messages, styled), nil
 			})
 		},
 	}
 }
 
-func fetchProfile(ctx context.Context, prepared preparedCommand, token commandToken) (api.Profile, error) {
-	messages := prepared.messages
-	client, closeLog, err := newAPIClient(ctx, prepared.settings.APIURL(), token.value, messages)
-
-	if err != nil {
-		return nil, err
-	}
-
-	defer closeLog()
-
+func fetchProfile(ctx context.Context, client *api.Client, prepared preparedCommand, token commandToken) (api.Profile, error) {
 	profile, err := client.GetProfile(ctx)
 
 	if err != nil {
@@ -72,7 +81,7 @@ func fetchProfile(ctx context.Context, prepared preparedCommand, token commandTo
 			return nil, accessErr
 		}
 
-		return nil, profileError(messages, err)
+		return nil, profileError(prepared.messages, err)
 	}
 
 	return profile, nil

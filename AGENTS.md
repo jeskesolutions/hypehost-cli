@@ -1,5 +1,7 @@
 # instruções para agentes
 
+escreva traços de pontuação com o hífen ASCII (`-`) na documentação, nos comentários e nas mensagens do CLI.
+
 ## trabalho em Go
 
 - use as skills de Go instaladas em `~/.agents/skills`. para comandos, consulte `golang-cli` e `golang-spf13-cobra`. para mudanças em credenciais ou no transporte HTTP, consulte `golang-security` e `golang-error-handling`.

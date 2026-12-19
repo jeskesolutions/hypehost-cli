@@ -70,10 +70,11 @@ func executeAPICommand(t *testing.T, messages i18n.Messages, args, input string)
 func TestAPICatalogCommands(t *testing.T) {
 	messages := testAPIEnvironment(t)
 	const (
-		notification = "48c4cadc-861d-4d1c-95c4-eb64598fd746"
-		rule         = "3f791797-0273-4093-8721-adb1ecf92015"
-		backup       = "a8cc40c7-95c9-4a48-a644-2417be79ceee"
-		restore      = "bb629751-08a9-44ce-be29-428f0d7fde16"
+		notification = "48c4cadc"
+		rule         = "3f791797"
+		backup       = "a8cc40c7"
+		restore      = "bb629751"
+		ticket       = "ca461ba2"
 		cloud        = "v1/services/cloud"
 		service      = cloud + "/a1b2c3d4"
 		baremetal    = "v1/services/baremetal"
@@ -176,7 +177,7 @@ func TestAPICatalogCommands(t *testing.T) {
 		{args: "cloud backups restore-status a1b2c3d4 " + restore, request: "GET " + service + "/backups/restore/" + restore + "/status"},
 		{args: "cloud backups delete a1b2c3d4 " + backup, request: "DELETE " + service + "/backups/" + backup},
 		{args: "baremetal list --per-page 100", request: "GET " + baremetal + "?per_page=100"},
-		{args: "baremetal show b2c3d4e5", request: "GET " + metalService},
+		{args: "baremetal show B2C3D4E5", request: "GET " + baremetal + "/B2C3D4E5"},
 		{args: "baremetal hardware b2c3d4e5", request: "GET " + metalService + "/hardware"},
 		{args: "baremetal network show b2c3d4e5", request: "GET " + metalService + "/network"},
 		{
@@ -185,7 +186,7 @@ func TestAPICatalogCommands(t *testing.T) {
 			body:    `{"ip":"198.51.100.10","reverse_dns":"baremetal-01.example.com"}`,
 		},
 		{args: "tickets list", request: "GET v1/tickets"},
-		{args: "tickets show 123", request: "GET v1/tickets/123"},
+		{args: "tickets show " + ticket, request: "GET v1/tickets/" + ticket},
 	}
 
 	if len(cases) != len(endpoints) {
@@ -274,7 +275,7 @@ func TestEndpointOutput(t *testing.T) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Body: io.NopCloser(strings.NewReader(
-				`[{"id":"example-notification","read_at":null,"data":{"title":"test notification"}}]`,
+				`[{"id":"48c4cadc","read_at":null,"data":{"title":"test notification"}}]`,
 			)),
 		}, nil
 	})
@@ -301,7 +302,7 @@ func TestEndpointOutput(t *testing.T) {
 	}
 
 	if err := toml.Unmarshal([]byte(tomlOutput), &document); err != nil || len(document.Data) != 1 ||
-		document.Data[0].ID != "example-notification" {
+		document.Data[0].ID != "48c4cadc" {
 		t.Fatalf("unexpected TOML output: %q (%v)", tomlOutput, err)
 	}
 
@@ -441,13 +442,24 @@ func TestEndpointInputErrors(t *testing.T) {
 	})
 
 	for _, args := range []string{
-		"tickets show 0",
+		"tickets show 123",
+		"notifications read 48c4cadc-861d-4d1c-95c4-eb64598fd746",
+		"cloud show g1b2c3d4",
+		"cloud show a1b2c3d",
+		"baremetal show b2c3d4e5f",
+		"baremetal show b2c3d4e5-3615-45ab-99a4-3875875a6c72",
+		"baremetal show é1234567",
 		"cloud list --per-page 101",
 		"cloud metrics a1b2c3d4 --timeframe forever",
 		"cloud power a1b2c3d4",
 		"cloud power a1b2c3d4 --action boot",
-		"cloud backups restore a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee",
+		"cloud backups delete a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee",
+		"cloud backups restore-status a1b2c3d4 bb629751-08a9-44ce-be29-428f0d7fde16",
+		"cloud backups restore a1b2c3d4 a8cc40c7",
+		"cloud firewall delete a1b2c3d4 3f791797-0273-4093-8721-adb1ecf92015",
 		"cloud firewall batch a1b2c3d4 --body-file -",
+		"cloud firewall reorder a1b2c3d4 --rules 3f791797-0273-4093-8721-adb1ecf92015",
+		"cloud firewall reorder a1b2c3d4 --rules 3f791797,3F791797",
 	} {
 		t.Run(args, func(t *testing.T) {
 			if _, err := executeAPICommand(t, messages, args, `{"rules":[]}`); !errors.Is(err, hypeerrors.ErrInvalidInput) {

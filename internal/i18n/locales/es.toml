@@ -117,6 +117,7 @@ uninstall_failed = "no se pudo eliminar el ejecutable del CLI. comprueba los per
 
 api_argument_count = "se esperaban %d argumento(s), se recibieron %d"
 api_path_parameter = "parámetro %s con valor no válido %q"
+api_id_format = "usa los 8 caracteres hexadecimales del primer grupo del UUIDv4, como a1b2c3d4"
 api_loading = "esperando a la API"
 api_greeting = "hola, %s. vamos a %s."
 api_greeting_anonymous = "vamos a %s."

@@ -68,7 +68,8 @@ func TestCommandMenuNavigation(t *testing.T) {
 
 	menu.Update(tea.PasteMsg{Content: "a1b2c3d4"})
 	press(tea.KeyEnter)
-	menu.Update(tea.PasteMsg{Content: "a8cc40c7-95c9-4a48-a644-2417be79ceee"})
+	const backup = "a8cc40c7"
+	menu.Update(tea.PasteMsg{Content: backup})
 	press(tea.KeyEnter)
 	press(tea.KeySpace)
 	press(tea.KeyUp)
@@ -79,7 +80,7 @@ func TestCommandMenuNavigation(t *testing.T) {
 	}
 
 	press(tea.KeyEnter)
-	want := []string{"cloud", "backups", "restore", "--confirm=true", "--", "a1b2c3d4", "a8cc40c7-95c9-4a48-a644-2417be79ceee"}
+	want := []string{"cloud", "backups", "restore", "--confirm=true", "--", "a1b2c3d4", backup}
 
 	if !menu.done || !slices.Equal(menu.args, want) {
 		t.Fatalf("selected arguments = %q, want %q", menu.args, want)
@@ -116,7 +117,7 @@ func TestCommandMenuNavigation(t *testing.T) {
 
 	wantRequests := []string{
 		"GET " + testProfilePath,
-		"POST /api/client/v1/services/cloud/a1b2c3d4/backups/a8cc40c7-95c9-4a48-a644-2417be79ceee/restore",
+		"POST /api/client/v1/services/cloud/a1b2c3d4/backups/" + backup + "/restore",
 	}
 
 	if !slices.Equal(requests, wantRequests) {

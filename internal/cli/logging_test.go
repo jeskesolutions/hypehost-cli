@@ -61,7 +61,7 @@ func TestCommandLogs(t *testing.T) {
 
 	logPath := filepath.Join(filepath.Dir(path), logFilename)
 	const (
-		service = "private8"
+		service = "cafe4242"
 		body    = `{"hostname":"private-response.example.test"}`
 		command = "cloud show " + service + " --return json --debug"
 	)

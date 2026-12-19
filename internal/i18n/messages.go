@@ -137,6 +137,7 @@ type Messages struct {
 
 	APIArgumentCount    string `toml:"api_argument_count"`
 	APIPathParameter    string `toml:"api_path_parameter"`
+	APIIDFormat         string `toml:"api_id_format"`
 	APILoading          string `toml:"api_loading"`
 	APIHTTPStatus       string `toml:"api_http_status"`
 	APIChallenge        string `toml:"api_challenge"`

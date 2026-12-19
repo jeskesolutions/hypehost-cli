@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -18,7 +16,8 @@ import (
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
-var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
+// Resource identifiers use the first group of a UUIDv4.
+var identifierPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}$`)
 
 type endpointRequest struct {
 	method  string
@@ -43,6 +42,10 @@ func newEndpointCommand(operation endpoint, name string, messages i18n.Messages)
 		help += "\n\n" + fmt.Sprintf(messages.APIRequiredFields, strings.Join(operation.body.required, ", "))
 	}
 
+	if len(params) > 0 {
+		help += "\n\n" + messages.APIIDFormat
+	}
+
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: description,
@@ -53,8 +56,10 @@ func newEndpointCommand(operation endpoint, name string, messages i18n.Messages)
 			}
 
 			for i, param := range params {
-				if !validPathParameter(operation, param, args[i]) {
-					return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.APIPathParameter, param, args[i]))
+				if !identifierPattern.MatchString(args[i]) {
+					message := fmt.Sprintf(messages.APIPathParameter, param, args[i]) + ". " + messages.APIIDFormat
+
+					return hypeerrors.New(hypeerrors.ErrInvalidInput, message)
 				}
 			}
 
@@ -99,19 +104,6 @@ func pathParameters(route string) []string {
 	}
 
 	return params
-}
-
-func validPathParameter(operation endpoint, name, value string) bool {
-	switch {
-	case name == "service":
-		return utf8.RuneCountInString(value) == 8 && !strings.ContainsAny(value, "/\\")
-	case operation.command == "tickets show":
-		id, err := strconv.ParseUint(value, 10, 64)
-
-		return err == nil && id > 0
-	default:
-		return uuidPattern.MatchString(value)
-	}
 }
 
 func runEndpoint(cmd *cobra.Command, command string, messages i18n.Messages, request endpointRequest) error {

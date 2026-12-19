@@ -55,7 +55,13 @@ func (operation endpoint) addFlags(cmd *cobra.Command, messages i18n.Messages) {
 	}
 
 	for _, name := range parameters.list {
-		flags.StringSlice(fieldFlag(name), []string{}, fmt.Sprintf(messages.APIField, name))
+		help := fmt.Sprintf(messages.APIField, name)
+
+		if name == "rules" {
+			help += ". " + messages.APIIDFormat
+		}
+
+		flags.StringSlice(fieldFlag(name), []string{}, help)
 	}
 }
 
@@ -313,7 +319,7 @@ func validRules(command string, raw json.RawMessage) bool {
 	for _, rule := range rules {
 		id := strings.ToLower(rule)
 
-		if !uuidPattern.MatchString(id) || seen[id] {
+		if !identifierPattern.MatchString(rule) || seen[id] {
 			return false
 		}
 

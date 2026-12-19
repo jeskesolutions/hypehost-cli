@@ -117,6 +117,7 @@ uninstall_failed = "could not remove the CLI executable. check permissions for t
 
 api_argument_count = "expected %d argument(s), got %d"
 api_path_parameter = "parameter %s has invalid value %q"
+api_id_format = "use the 8 hexadecimal characters from the first group of the UUIDv4, such as a1b2c3d4"
 api_loading = "waiting for the API"
 api_greeting = "hello, %s. let's %s."
 api_greeting_anonymous = "let's %s."

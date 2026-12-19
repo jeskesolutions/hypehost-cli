@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/netip"
@@ -15,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func (operation endpoint) addFlags(cmd *cobra.Command, messages i18n.Messages) {
@@ -67,7 +67,7 @@ func (operation endpoint) readQuery(cmd *cobra.Command, messages i18n.Messages) 
 			}
 			value, err := flags.GetInt(param.flag)
 			if err != nil || value < 1 || (param.max != 0 && value > param.max) {
-				return nil, fmt.Errorf(messages.APIInvalidParameter, param.flag)
+				return nil, invalidParameter(messages, param.flag, err)
 			}
 			query.Set(param.name, strconv.Itoa(value))
 		}
@@ -75,13 +75,13 @@ func (operation endpoint) readQuery(cmd *cobra.Command, messages i18n.Messages) 
 		if flags.Changed("timeframe") {
 			value, err := flags.GetString("timeframe")
 			if err != nil {
-				return nil, fmt.Errorf(messages.APIInvalidParameter, "timeframe")
+				return nil, invalidParameter(messages, "timeframe", err)
 			}
 			switch value {
 			case "hour", "day", "week", "month":
 				query.Set("timeframe", value)
 			default:
-				return nil, fmt.Errorf(messages.APIInvalidParameter, "timeframe")
+				return nil, invalidParameter(messages, "timeframe", nil)
 			}
 		}
 	}
@@ -93,7 +93,7 @@ func (operation endpoint) readBody(cmd *cobra.Command, messages i18n.Messages) (
 	if operation.confirm {
 		confirmed, err := flags.GetBool("confirm")
 		if err != nil || !confirmed {
-			return nil, errors.New(messages.APIConfirmRequired)
+			return nil, &hypeerrors.Error{Kind: hypeerrors.ErrInvalidInput, Message: messages.APIConfirmRequired, Cause: err}
 		}
 		return map[string]json.RawMessage{"confirmed": json.RawMessage("true")}, nil
 	}
@@ -139,7 +139,7 @@ func readJSONBody(cmd *cobra.Command, messages i18n.Messages) (map[string]json.R
 	}
 	path, err := cmd.Flags().GetString("body-file")
 	if err != nil {
-		return nil, errors.New(messages.APIBodyReadFailed)
+		return nil, hypeerrors.Wrap(err, hypeerrors.ErrReadInput, messages.APIBodyReadFailed)
 	}
 	var data []byte
 	if path == "-" {
@@ -148,10 +148,10 @@ func readJSONBody(cmd *cobra.Command, messages i18n.Messages) (map[string]json.R
 		data, err = os.ReadFile(path)
 	}
 	if err != nil {
-		return nil, errors.New(messages.APIBodyReadFailed)
+		return nil, hypeerrors.Wrap(err, hypeerrors.ErrReadInput, messages.APIBodyReadFailed)
 	}
 	if err := json.Unmarshal(data, &body); err != nil || body == nil {
-		return nil, errors.New(messages.APIInvalidBody)
+		return nil, &hypeerrors.Error{Kind: hypeerrors.ErrInvalidInput, Message: messages.APIInvalidBody, Cause: err}
 	}
 	return body, nil
 }
@@ -170,11 +170,11 @@ func addBodyValues[T any](
 		}
 		value, err := get(flag)
 		if err != nil {
-			return fmt.Errorf(messages.APIInvalidParameter, flag)
+			return invalidParameter(messages, flag, err)
 		}
 		encoded, err := json.Marshal(value)
 		if err != nil {
-			return fmt.Errorf(messages.APIInvalidParameter, flag)
+			return invalidParameter(messages, flag, err)
 		}
 		body[name] = encoded
 	}
@@ -184,40 +184,44 @@ func addBodyValues[T any](
 func (operation endpoint) validateBody(body map[string]json.RawMessage, messages i18n.Messages) error {
 	for _, name := range operation.body.required {
 		if missingBodyField(body[name]) {
-			return fmt.Errorf(messages.APIMissingParameter, name)
+			return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.APIMissingParameter, name))
 		}
 	}
 	if value, ok := body["ip"]; ok {
 		var rawIP string
 		if err := json.Unmarshal(value, &rawIP); err != nil {
-			return fmt.Errorf(messages.APIInvalidParameter, "ip")
+			return invalidParameter(messages, "ip", err)
 		}
 		ip, err := netip.ParseAddr(rawIP)
 		if err != nil || !ip.Is4() {
-			return fmt.Errorf(messages.APIInvalidParameter, "ip")
+			return invalidParameter(messages, "ip", err)
 		}
 	}
 	switch operation.command {
 	case "cloud power":
 		var action string
 		if err := json.Unmarshal(body["action"], &action); err != nil {
-			return errors.New(messages.APIPowerAction)
+			return hypeerrors.Wrap(err, hypeerrors.ErrInvalidInput, messages.APIPowerAction)
 		}
 		switch action {
 		case "start", "shutdown", "restart", "stop":
 		default:
-			return errors.New(messages.APIPowerAction)
+			return hypeerrors.New(hypeerrors.ErrInvalidInput, messages.APIPowerAction)
 		}
 	case "cloud firewall batch", "cloud firewall reorder":
 		if !validRules(operation.command, body["rules"]) {
-			return fmt.Errorf(messages.APIInvalidParameter, "rules")
+			return invalidParameter(messages, "rules", nil)
 		}
 	case "cloud access password", "cloud reinstall run":
 		if !validPasswordFields(body) {
-			return errors.New(messages.APIPasswordMismatch)
+			return hypeerrors.New(hypeerrors.ErrInvalidInput, messages.APIPasswordMismatch)
 		}
 	}
 	return nil
+}
+
+func invalidParameter(messages i18n.Messages, name string, cause error) error {
+	return &hypeerrors.Error{Kind: hypeerrors.ErrInvalidInput, Message: fmt.Sprintf(messages.APIInvalidParameter, name), Cause: cause}
 }
 
 func missingBodyField(raw json.RawMessage) bool {

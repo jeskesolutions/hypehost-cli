@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -12,6 +14,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 type apiTestTransport func(*http.Request) (*http.Response, error)
@@ -277,8 +280,51 @@ func TestEndpointInputErrors(t *testing.T) {
 		"cloud firewall batch a1b2c3d4 --body-file -",
 	} {
 		t.Run(args, func(t *testing.T) {
-			if _, err := executeAPICommand(t, messages, args, `{"rules":[]}`); err == nil {
-				t.Fatal("expected an input error")
+			if _, err := executeAPICommand(t, messages, args, `{"rules":[]}`); !errors.Is(err, hypeerrors.ErrInvalidInput) {
+				t.Fatalf("expected a classified input error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestAPICommandErrorsPreserveCause(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	for _, command := range []struct {
+		args            string
+		statusMessage   string
+		responseMessage string
+	}{
+		{"me", messages.HTTPStatus, messages.InvalidResponse},
+		{"notifications list", messages.APIHTTPStatus, messages.APIInvalidResponse},
+	} {
+		t.Run(command.args+"/HTTP status", func(t *testing.T) {
+			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusForbidden, Body: http.NoBody}, nil
+			})
+			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
+			var status hypeerrors.HTTPError
+			if !errors.Is(err, hypeerrors.ErrRequestFailed) || !errors.As(err, &status) ||
+				status.StatusCode() != http.StatusForbidden {
+				t.Fatalf("expected a typed HTTP 403 error, got %v", err)
+			}
+			if want := fmt.Sprintf(command.statusMessage, http.StatusForbidden); err.Error() != want {
+				t.Errorf("got %q, want %q", err.Error(), want)
+			}
+		})
+		t.Run(command.args+"/invalid JSON", func(t *testing.T) {
+			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Body:       io.NopCloser(strings.NewReader("{invalid")),
+				}, nil
+			})
+			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
+			var syntax *json.SyntaxError
+			if !errors.Is(err, hypeerrors.ErrInvalidResponse) || !errors.As(err, &syntax) {
+				t.Fatalf("expected a classified response error with JSON cause, got %v", err)
+			}
+			if err.Error() != command.responseMessage {
+				t.Errorf("got %q, want %q", err.Error(), command.responseMessage)
 			}
 		})
 	}

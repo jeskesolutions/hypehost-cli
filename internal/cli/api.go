@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"io"
 	"log"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const passphraseEnv = "HYPEHOST_CONFIG_PASSPHRASE"
@@ -31,7 +31,7 @@ func (p preparedCommand) tokenForCommand(cmd *cobra.Command) (string, error) {
 func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.Messages) (string, error) {
 	if settings.EncryptedToken == "" {
 		if settings.Token == "" {
-			return "", errors.New(messages.MissingToken)
+			return "", hypeerrors.New(hypeerrors.ErrMissingToken, messages.MissingToken)
 		}
 		return settings.Token, nil
 	}
@@ -45,7 +45,7 @@ func savedAPIToken(cmd *cobra.Command, settings config.Settings, messages i18n.M
 	}
 	token, err := config.DecryptToken(settings.EncryptedToken, passphrase)
 	if err != nil {
-		return "", errors.New(messages.UnlockFailed)
+		return "", hypeerrors.Wrap(err, hypeerrors.ErrUnlockToken, messages.UnlockFailed)
 	}
 	return token, nil
 }
@@ -54,7 +54,7 @@ func newAPIClient(baseURL, token string, messages i18n.Messages) (*api.Client, f
 	logger := log.New(io.Discard, "", log.LstdFlags|log.Lmicroseconds)
 	client, err := api.NewClient(baseURL, token, logger)
 	if err != nil {
-		return nil, nil, errors.New(messages.InvalidURL)
+		return nil, nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, messages.InvalidURL)
 	}
 
 	path := os.Getenv("HYPEHOST_DEBUG_LOG")
@@ -63,7 +63,7 @@ func newAPIClient(baseURL, token string, messages i18n.Messages) (*api.Client, f
 	}
 	file, err := tea.LogToFileWith(path, "HTTP", logger)
 	if err != nil {
-		return nil, nil, errors.New(messages.DebugLogFailed)
+		return nil, nil, hypeerrors.Wrap(err, hypeerrors.ErrDebugLog, messages.DebugLogFailed)
 	}
 	return client, func() { _ = file.Close() }, nil
 }

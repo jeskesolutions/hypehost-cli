@@ -192,6 +192,8 @@ go test ./...
 
 Os catálogos de tradução ficam em [`internal/i18n/locales`](internal/i18n/locales) e são embutidos no executável. As orientações de trabalho ficam no [`AGENTS.md`](AGENTS.md).
 
+O pacote público [`pkg/errors`](pkg/errors) reúne as categorias de erro do CLI. Importe-o como `hypeerrors` e use `errors.Is(err, hypeerrors.ErrInvalidInput)` para verificar uma categoria. Use `errors.As` com `hypeerrors.HTTPError` para obter o código HTTP por `StatusCode()`. A mensagem exibida pelo CLI segue o idioma configurado, e a causa original continua disponível via `errors.Unwrap`.
+
 O [workflow de CI](.github/workflows/ci.yml) roda testes no linux e no windows, verifica o código e gera os binários das seis combinações de sistema e arquitetura. Ao enviar uma tag como `v0.1.0`, o [workflow de release](.github/workflows/release.yml) publica os binários, instaladores, licença e `checksums.txt`. Tags com sufixo, como `v0.1.0-rc.1`, geram pré-releases.
 
 ## licença

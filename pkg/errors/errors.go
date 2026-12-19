@@ -1,0 +1,73 @@
+// Package errors defines the failure categories shared by HypeHost CLI packages.
+package errors
+
+import "fmt"
+
+// Kind classifies a failure independently of its message. Use an Err constant
+// as the target of errors.Is.
+type Kind string
+
+const (
+	ErrInvalidInput    Kind = "invalid input"
+	ErrInputRequired   Kind = "input required"
+	ErrReadInput       Kind = "could not read input"
+	ErrInvalidURL      Kind = "invalid API URL"
+	ErrInvalidResponse Kind = "invalid API response"
+	ErrRequestFailed   Kind = "API request failed"
+	ErrConfigPath      Kind = "could not locate config"
+	ErrReadConfig      Kind = "could not read config"
+	ErrWriteConfig     Kind = "could not save config"
+	ErrMissingToken    Kind = "missing API token"
+	ErrTokenChanged    Kind = "saved token changed before update"
+	ErrEncryptToken    Kind = "could not encrypt the token"
+	ErrUnlockToken     Kind = "could not unlock the token"
+	ErrInterrupted     Kind = "operation interrupted"
+	ErrOutput          Kind = "could not produce output"
+	ErrDebugLog        Kind = "could not open debug log"
+	ErrTranslation     Kind = "could not load translations"
+)
+
+func (k Kind) Error() string { return string(k) }
+
+// Error keeps the display message and the original cause available separately.
+type Error struct {
+	Kind    Kind
+	Message string
+	Cause   error
+}
+
+// New constructs a classified error. An empty message uses the kind's text.
+func New(kind Kind, message string) *Error {
+	return &Error{Kind: kind, Message: message}
+}
+
+// Wrap classifies a cause and optionally supplies a display message. A nil
+// cause returns nil.
+func Wrap(cause error, kind Kind, message string) error {
+	if cause == nil {
+		return nil
+	}
+	return &Error{Kind: kind, Message: message, Cause: cause}
+}
+
+func (e *Error) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
+	return e.Kind.Error()
+}
+
+func (e *Error) Unwrap() error { return e.Cause }
+
+func (e *Error) Is(target error) bool {
+	kind, ok := target.(Kind)
+	return ok && kind == e.Kind
+}
+
+// HTTPError is the status of a failed HTTP response.
+type HTTPError int
+
+func (e HTTPError) Error() string   { return fmt.Sprintf("HTTP %d", e) }
+func (e HTTPError) StatusCode() int { return int(e) }
+
+func (e HTTPError) Is(target error) bool { return target == ErrRequestFailed }

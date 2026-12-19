@@ -2,12 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func TestTokenStorageModes(t *testing.T) {
@@ -79,7 +81,7 @@ func TestTokenStorageModes(t *testing.T) {
 	expectedAuthorization = "Bearer " + token
 	for _, args := range []string{"me", "config set --protect-token=false"} {
 		_, err := executeAPICommand(t, messages, args+" --return json", "")
-		if err == nil || err.Error() != messages.UnlockFailed {
+		if !errors.Is(err, hypeerrors.ErrUnlockToken) || err.Error() != messages.UnlockFailed {
 			t.Fatalf("expected an unlock error for %q, got %v", args, err)
 		}
 	}

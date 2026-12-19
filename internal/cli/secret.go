@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 type secretPrompt struct {
@@ -74,16 +75,16 @@ func promptSecrets(cmd *cobra.Command, messages i18n.Messages, unavailable strin
 	input := cmd.InOrStdin()
 	output := cmd.ErrOrStderr()
 	if !isTerminal(input) || !isTerminal(output) {
-		return nil, errors.New(unavailable)
+		return nil, hypeerrors.New(hypeerrors.ErrInputRequired, unavailable)
 	}
 	model := &secretPrompt{labels: labels}
 	defer func() { clear(model.input) }()
 	_, err := tea.NewProgram(model, tea.WithContext(cmd.Context()), tea.WithInput(input), tea.WithOutput(output)).Run()
 	if model.canceled || errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
-		return nil, errors.New(messages.Interrupted)
+		return nil, &hypeerrors.Error{Kind: hypeerrors.ErrInterrupted, Message: messages.Interrupted, Cause: err}
 	}
 	if err != nil {
-		return nil, errors.New(unavailable)
+		return nil, hypeerrors.Wrap(err, hypeerrors.ErrReadInput, unavailable)
 	}
 	return model.values, nil
 }

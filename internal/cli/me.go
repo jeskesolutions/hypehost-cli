@@ -10,6 +10,7 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func newMeCommand(messages i18n.Messages) *cobra.Command {
@@ -63,13 +64,13 @@ func fetchProfile(ctx context.Context, settings config.Settings, token string, m
 }
 
 func profileError(messages i18n.Messages, err error) error {
-	var status api.HTTPError
+	var status hypeerrors.HTTPError
 	switch {
 	case errors.As(err, &status):
-		return fmt.Errorf(messages.HTTPStatus, status)
-	case errors.Is(err, api.ErrInvalidResponse):
-		return errors.New(messages.InvalidResponse)
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.HTTPStatus, status.StatusCode()))
+	case errors.Is(err, hypeerrors.ErrInvalidResponse):
+		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.InvalidResponse)
 	default:
-		return errors.New(messages.RequestFailed)
+		return hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.RequestFailed)
 	}
 }

@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -11,6 +9,7 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 type preparedCommand struct {
@@ -61,7 +60,7 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bool) error {
 	path, err := config.Path()
 	if err != nil {
-		return errors.New(p.messages.ConfigPathFailed)
+		return configError(p.messages, path, err)
 	}
 	var language, token string
 	if needsLanguage {
@@ -92,11 +91,8 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 		}
 		return nil
 	})
-	if errors.Is(err, config.ErrReadConfig) {
-		return fmt.Errorf(p.messages.ConfigReadFailed, path)
-	}
 	if err != nil {
-		return fmt.Errorf(p.messages.ConfigSaveFailed, path)
+		return configError(p.messages, path, err)
 	}
 	return showSetupText(cmd, p.messages, p.messages.ConfigSaved)
 }
@@ -104,7 +100,7 @@ func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bo
 func guideTokenCreation(cmd *cobra.Command, messages i18n.Messages, apiURL string) error {
 	link, err := tokenPageURL(apiURL)
 	if err != nil {
-		return errors.New(messages.InvalidURL)
+		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, messages.InvalidURL)
 	}
 	guide := strings.Join([]string{messages.SetupTokenTitle, link, "", messages.SetupTokenGuide}, "\n")
 	if err := showSetupText(cmd, messages, guide); err != nil {

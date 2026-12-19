@@ -10,11 +10,11 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/pelletier/go-toml/v2"
+
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const DefaultReturnType = "text"
-
-var ErrReadConfig = errors.New("could not read config")
 
 type Settings struct {
 	URL            string `toml:"url"`
@@ -31,7 +31,7 @@ func (s Settings) HasToken() bool {
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
 	if err != nil {
-		return "", err
+		return "", hypeerrors.Wrap(err, hypeerrors.ErrConfigPath, "")
 	}
 	return filepath.Join(dir, "hypehost-cli", "config.toml"), nil
 }
@@ -46,10 +46,10 @@ func Read(path string) (Settings, error) {
 		return settings, nil
 	}
 	if err != nil {
-		return Settings{}, errors.Join(ErrReadConfig, err)
+		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrReadConfig, "")
 	}
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&settings); err != nil {
-		return Settings{}, errors.Join(ErrReadConfig, err)
+		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrReadConfig, "")
 	}
 	return settings, nil
 }
@@ -67,15 +67,15 @@ func ValidReturnType(value string) bool {
 // change different fields without overwriting each other's changes.
 func Update(ctx context.Context, path string, change func(*Settings) error) (Settings, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return Settings{}, err
+		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "could not create config directory")
 	}
 	lock := flock.New(path+".lock", flock.SetPermissions(0o600))
 	locked, err := lock.TryLockContext(ctx, 50*time.Millisecond)
 	if err != nil {
-		return Settings{}, err
+		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "could not lock config")
 	}
 	if !locked {
-		return Settings{}, errors.New("could not lock config")
+		return Settings{}, hypeerrors.New(hypeerrors.ErrWriteConfig, "could not lock config")
 	}
 	defer func() { _ = lock.Close() }()
 
@@ -87,7 +87,7 @@ func Update(ctx context.Context, path string, change func(*Settings) error) (Set
 		return Settings{}, err
 	}
 	if err := replaceFile(path, settings); err != nil {
-		return Settings{}, err
+		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "")
 	}
 	return settings, nil
 }

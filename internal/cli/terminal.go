@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const (
@@ -84,7 +85,7 @@ func showTerminal(
 			return err
 		}
 		if _, err := fmt.Fprintln(out, tea.NewView(text).Content); err != nil {
-			return errors.New(messages.WriteFailed)
+			return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 		}
 		return nil
 	}
@@ -106,10 +107,10 @@ func showTerminal(
 	}
 	result, err := tea.NewProgram(model, tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(nil)).Run()
 	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
-		return errors.New(messages.Interrupted)
+		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
 	if err != nil {
-		return errors.New(messages.WriteFailed)
+		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 	}
 	return result.(terminalModel).result.err
 }

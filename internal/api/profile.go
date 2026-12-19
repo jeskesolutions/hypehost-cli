@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 // Profile preserves optional fields returned according to the token's permissions.
@@ -13,13 +15,13 @@ func (c *Client) GetProfile(ctx context.Context) (Profile, error) {
 	var profile Profile
 	status, err := c.DoJSON(ctx, http.MethodGet, "v1/me", nil, nil, &profile)
 	if status != 0 && status != http.StatusOK {
-		return nil, HTTPError(status)
+		return nil, hypeerrors.HTTPError(status)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if profile == nil {
-		return nil, ErrInvalidResponse
+		return nil, hypeerrors.ErrInvalidResponse
 	}
 	return profile, nil
 }

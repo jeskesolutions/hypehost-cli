@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const defaultLocale = "pt-BR"
@@ -159,11 +161,11 @@ func NormalizeLocale(value string) string {
 func Load(locale string) (Messages, error) {
 	data, err := catalogs.ReadFile("locales/" + locale + ".toml")
 	if err != nil {
-		return Messages{}, fmt.Errorf("read translations for %s: %w", locale, err)
+		return Messages{}, hypeerrors.Wrap(err, hypeerrors.ErrTranslation, fmt.Sprintf("could not read translations for %s", locale))
 	}
 	var messages Messages
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&messages); err != nil {
-		return Messages{}, fmt.Errorf("decode translations for %s: %w", locale, err)
+		return Messages{}, hypeerrors.Wrap(err, hypeerrors.ErrTranslation, fmt.Sprintf("could not decode translations for %s", locale))
 	}
 	return messages, nil
 }

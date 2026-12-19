@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 func returnFormat(cmd *cobra.Command, saved string, messages i18n.Messages) (string, error) {
@@ -22,14 +22,14 @@ func returnFormat(cmd *cobra.Command, saved string, messages i18n.Messages) (str
 		var err error
 		format, err = cmd.Flags().GetString("return")
 		if err != nil {
-			return "", errors.New(messages.ReturnOption)
+			return "", hypeerrors.Wrap(err, hypeerrors.ErrInvalidInput, messages.ReturnOption)
 		}
 		if !config.ValidReturnType(format) {
-			return "", fmt.Errorf(messages.InvalidReturn, format)
+			return "", hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.InvalidReturn, format))
 		}
 	}
 	if !config.ValidReturnType(format) {
-		return "", fmt.Errorf(messages.InvalidReturnType, format)
+		return "", hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.InvalidReturnType, format))
 	}
 	if format == config.DefaultReturnType {
 		return "", nil
@@ -40,13 +40,13 @@ func returnFormat(cmd *cobra.Command, saved string, messages i18n.Messages) (str
 func writeStructured(out io.Writer, format string, value any, messages i18n.Messages) error {
 	data, err := encodeStructured(format, value)
 	if err != nil {
-		return fmt.Errorf(messages.EncodeFailed, strings.ToUpper(format))
+		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, fmt.Sprintf(messages.EncodeFailed, strings.ToUpper(format)))
 	}
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		data = append(data, '\n')
 	}
 	if _, err := out.Write(data); err != nil {
-		return errors.New(messages.WriteFailed)
+		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 	}
 	return nil
 }
@@ -80,7 +80,7 @@ func encodeStructured(format string, value any) ([]byte, error) {
 		}
 		return output.Bytes(), nil
 	default:
-		return nil, errors.New("invalid output format")
+		return nil, hypeerrors.New(hypeerrors.ErrInvalidInput, "invalid output format")
 	}
 }
 

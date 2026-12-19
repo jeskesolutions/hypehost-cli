@@ -12,9 +12,8 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/config"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
-
-var errTokenChanged = errors.New("saved token changed before update")
 
 func readUserConfig(messages i18n.Messages) (config.Settings, error) {
 	// The configuration is optional for commands that can run from defaults
@@ -22,7 +21,7 @@ func readUserConfig(messages i18n.Messages) (config.Settings, error) {
 	path, _ := config.Path()
 	settings, err := config.Read(path)
 	if err != nil {
-		return config.Settings{}, fmt.Errorf(messages.ConfigReadFailed, path)
+		return config.Settings{}, configError(messages, path, err)
 	}
 	return settings, nil
 }
@@ -35,11 +34,11 @@ func newConfigCommand(messages i18n.Messages) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := config.Path()
 			if err != nil {
-				return errors.New(messages.ConfigPathFailed)
+				return configError(messages, path, err)
 			}
 			settings, err := config.Read(path)
 			if err != nil {
-				return fmt.Errorf(messages.ConfigReadFailed, path)
+				return configError(messages, path, err)
 			}
 			format, err := configReturnFormat(cmd, settings.ReturnType, messages)
 			if err != nil {
@@ -65,28 +64,28 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			path, err := config.Path()
 			if err != nil {
-				return errors.New(messages.ConfigPathFailed)
+				return configError(messages, path, err)
 			}
 			setURL := cmd.Flags().Changed("url")
 			if setURL {
 				url = strings.TrimSpace(url)
 				endpoint, err := api.ParseBaseURL(url)
 				if err != nil || endpoint.User != nil {
-					return errors.New(messages.InvalidURL)
+					return &hypeerrors.Error{Kind: hypeerrors.ErrInvalidURL, Message: messages.InvalidURL, Cause: err}
 				}
 			}
 			setReturnType := cmd.Flags().Changed("return-type")
 			if setReturnType && !config.ValidReturnType(returnType) {
-				return fmt.Errorf(messages.InvalidReturnType, returnType)
+				return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.InvalidReturnType, returnType))
 			}
 			setLanguage := cmd.Flags().Changed("language")
 			locale := i18n.NormalizeLocale(language)
 			if setLanguage && locale == "" {
-				return fmt.Errorf(messages.InvalidLanguage, language)
+				return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.InvalidLanguage, language))
 			}
 			settings, err := config.Read(path)
 			if err != nil {
-				return fmt.Errorf(messages.ConfigReadFailed, path)
+				return configError(messages, path, err)
 			}
 			savedFormat := settings.ReturnType
 			if setReturnType {
@@ -119,7 +118,7 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 			settings, err = config.Update(cmd.Context(), path, func(settings *config.Settings) error {
 				if updateToken {
 					if settings.Token != previous.Token || settings.EncryptedToken != previous.EncryptedToken {
-						return errTokenChanged
+						return hypeerrors.ErrTokenChanged
 					}
 					settings.Token = token
 					settings.EncryptedToken = encrypted
@@ -135,14 +134,8 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 				}
 				return nil
 			})
-			if errors.Is(err, config.ErrReadConfig) {
-				return fmt.Errorf(messages.ConfigReadFailed, path)
-			}
-			if errors.Is(err, errTokenChanged) {
-				return errors.New(messages.ConfigTokenChanged)
-			}
 			if err != nil {
-				return fmt.Errorf(messages.ConfigSaveFailed, path)
+				return configError(messages, path, err)
 			}
 			return showConfig(cmd, messages, path, settings, messages.ConfigSaved, format)
 		},
@@ -155,6 +148,19 @@ func newConfigSetCommand(messages i18n.Messages) *cobra.Command {
 	return cmd
 }
 
+func configError(messages i18n.Messages, path string, err error) error {
+	switch {
+	case errors.Is(err, hypeerrors.ErrConfigPath):
+		return hypeerrors.Wrap(err, hypeerrors.ErrConfigPath, messages.ConfigPathFailed)
+	case errors.Is(err, hypeerrors.ErrReadConfig):
+		return hypeerrors.Wrap(err, hypeerrors.ErrReadConfig, fmt.Sprintf(messages.ConfigReadFailed, path))
+	case errors.Is(err, hypeerrors.ErrTokenChanged):
+		return hypeerrors.Wrap(err, hypeerrors.ErrTokenChanged, messages.ConfigTokenChanged)
+	default:
+		return hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, fmt.Sprintf(messages.ConfigSaveFailed, path))
+	}
+}
+
 func readTokenForConfig(cmd *cobra.Command, messages i18n.Messages) (string, error) {
 	if token := envAPIToken(); token != "" {
 		return token, nil
@@ -165,7 +171,7 @@ func readTokenForConfig(cmd *cobra.Command, messages i18n.Messages) (string, err
 	}
 	token := strings.TrimSpace(values[0])
 	if token == "" {
-		return "", errors.New(messages.TokenRequired)
+		return "", hypeerrors.New(hypeerrors.ErrInputRequired, messages.TokenRequired)
 	}
 	return token, nil
 }
@@ -195,13 +201,13 @@ func tokenForStorage(
 			return "", "", err
 		}
 		if values[0] != values[1] {
-			return "", "", errors.New(messages.PassphraseMismatch)
+			return "", "", hypeerrors.New(hypeerrors.ErrInvalidInput, messages.PassphraseMismatch)
 		}
 		passphrase = values[0]
 	}
 	encrypted, err = config.EncryptToken(token, passphrase)
 	if err != nil {
-		return "", "", errors.New(messages.EncryptFailed)
+		return "", "", hypeerrors.Wrap(err, hypeerrors.ErrEncryptToken, messages.EncryptFailed)
 	}
 	return "", encrypted, nil
 }

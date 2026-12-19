@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 const usageTemplate = `%s:{{if .Runnable}}
@@ -85,7 +86,7 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 				}
 			}
 			if err := generate(cmd, args); err != nil {
-				return errors.New(messages.WriteFailed)
+				return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 			}
 			return nil
 		}
@@ -105,7 +106,7 @@ func localizeHelpFlags(cmd *cobra.Command, messages i18n.Messages) {
 func noArgs(messages i18n.Messages) cobra.PositionalArgs {
 	return func(cmd *cobra.Command, args []string) error {
 		if len(args) != 0 {
-			return fmt.Errorf(messages.UnknownCommand, args[0], cmd.CommandPath())
+			return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.UnknownCommand, args[0], cmd.CommandPath()))
 		}
 		return nil
 	}
@@ -115,16 +116,16 @@ func optionError(messages i18n.Messages, err error) error {
 	var unknown *pflag.NotExistError
 	var missing *pflag.ValueRequiredError
 	var invalid *pflag.InvalidValueError
+	message := messages.InvalidOption
 	switch {
 	case errors.As(err, &unknown):
-		return fmt.Errorf(messages.UnknownOption, optionName(unknown.GetSpecifiedName(), unknown.GetSpecifiedShortnames()))
+		message = fmt.Sprintf(messages.UnknownOption, optionName(unknown.GetSpecifiedName(), unknown.GetSpecifiedShortnames()))
 	case errors.As(err, &missing):
-		return fmt.Errorf(messages.OptionNeedsValue, optionName(missing.GetSpecifiedName(), missing.GetSpecifiedShortnames()))
+		message = fmt.Sprintf(messages.OptionNeedsValue, optionName(missing.GetSpecifiedName(), missing.GetSpecifiedShortnames()))
 	case errors.As(err, &invalid):
-		return fmt.Errorf(messages.InvalidOptionValue, invalid.GetValue(), "--"+invalid.GetFlag().Name)
-	default:
-		return errors.New(messages.InvalidOption)
+		message = fmt.Sprintf(messages.InvalidOptionValue, invalid.GetValue(), "--"+invalid.GetFlag().Name)
 	}
+	return hypeerrors.Wrap(err, hypeerrors.ErrInvalidInput, message)
 }
 
 func optionName(name, shorthands string) string {

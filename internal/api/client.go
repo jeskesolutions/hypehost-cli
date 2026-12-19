@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -13,21 +12,12 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
-)
 
-var (
-	ErrInvalidURL      = errors.New("invalid API URL")
-	ErrInvalidResponse = errors.New("invalid API response")
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 // releaseVersion contains the Git tag set by the release build.
 var releaseVersion string
-
-type HTTPError int
-
-func (e HTTPError) Error() string {
-	return fmt.Sprintf("HTTP %d", e)
-}
 
 type Client struct {
 	baseURL   *url.URL
@@ -73,10 +63,10 @@ func cliUserAgent() string {
 func ParseBaseURL(baseURL string) (*url.URL, error) {
 	endpoint, err := url.Parse(baseURL)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidURL, err)
+		return nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, "")
 	}
 	if endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") {
-		return nil, ErrInvalidURL
+		return nil, hypeerrors.ErrInvalidURL
 	}
 	return endpoint, nil
 }
@@ -106,13 +96,13 @@ func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Val
 	if input != nil {
 		data, err := json.Marshal(input)
 		if err != nil {
-			return 0, fmt.Errorf("encode request body: %w", err)
+			return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not encode request body")
 		}
 		body = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
 	if err != nil {
-		return 0, fmt.Errorf("create request: %w", err)
+		return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not create request")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
@@ -125,23 +115,23 @@ func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Val
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "")
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	status = resp.StatusCode
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
-		return status, HTTPError(status)
+		return status, hypeerrors.HTTPError(status)
 	}
 	if output == nil || status == http.StatusNoContent {
 		_, err := io.Copy(io.Discard, resp.Body)
-		return status, err
+		return status, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not read response body")
 	}
 	if err := json.NewDecoder(resp.Body).Decode(output); err != nil {
-		return status, fmt.Errorf("%w: %w", ErrInvalidResponse, err)
+		return status, hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, "")
 	}
 	_, err = io.Copy(io.Discard, resp.Body)
-	return status, err
+	return status, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not read response body")
 }
 
 func requestResult(status int, err error) string {
@@ -154,7 +144,7 @@ func requestResult(status int, err error) string {
 		return "canceled"
 	case status >= http.StatusMultipleChoices:
 		return "http_error"
-	case errors.Is(err, ErrInvalidResponse):
+	case errors.Is(err, hypeerrors.ErrInvalidResponse):
 		return "invalid_json"
 	default:
 		return "request_failed"

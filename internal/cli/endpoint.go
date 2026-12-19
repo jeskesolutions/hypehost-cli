@@ -13,8 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
@@ -43,11 +43,11 @@ func newEndpointCommand(operation endpoint, name string, messages i18n.Messages)
 		Long:  help,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != len(params) {
-				return fmt.Errorf(messages.APIArgumentCount, len(params), len(args))
+				return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.APIArgumentCount, len(params), len(args)))
 			}
 			for i, param := range params {
 				if !validPathParameter(operation, param, args[i]) {
-					return fmt.Errorf(messages.APIPathParameter, param, args[i])
+					return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.APIPathParameter, param, args[i]))
 				}
 			}
 			return nil
@@ -147,16 +147,16 @@ func fetchEndpoint(
 	}
 	status, err := client.DoJSON(ctx, request.method, request.route, request.query, body, &response)
 	if err != nil {
-		var httpErr api.HTTPError
+		var httpErr hypeerrors.HTTPError
 		switch {
 		case errors.As(err, &httpErr):
-			return nil, fmt.Errorf(messages.APIHTTPStatus, int(httpErr))
-		case errors.Is(err, api.ErrInvalidResponse):
-			return nil, errors.New(messages.APIInvalidResponse)
+			return nil, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, fmt.Sprintf(messages.APIHTTPStatus, httpErr.StatusCode()))
+		case errors.Is(err, hypeerrors.ErrInvalidResponse):
+			return nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, messages.APIInvalidResponse)
 		case errors.Is(err, context.Canceled):
-			return nil, errors.New(messages.Interrupted)
+			return nil, hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 		default:
-			return nil, errors.New(messages.APIRequestFailed)
+			return nil, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, messages.APIRequestFailed)
 		}
 	}
 	if len(response) == 0 {

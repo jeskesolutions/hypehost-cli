@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
+	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
 var setupLanguages = [...]struct {
@@ -83,13 +84,13 @@ func chooseLanguage(cmd *cobra.Command, messages i18n.Messages) (string, error) 
 	)
 	_, err := program.Run()
 	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
-		return "", errors.New(messages.Interrupted)
+		return "", hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
 	if err != nil {
-		return "", errors.New(messages.WriteFailed)
+		return "", hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 	}
 	if prompt.selected == "" {
-		return "", errors.New(messages.Interrupted)
+		return "", hypeerrors.New(hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
 	return prompt.selected, nil
 }

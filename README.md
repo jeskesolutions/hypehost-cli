@@ -19,6 +19,10 @@
   · zero telemetria
 </p>
 
+<p align="center">
+  <strong>Português (Brasil)</strong> · <a href="README.en.md">English</a> · <a href="README.es.md">Español</a>
+</p>
+
 ## instalação
 
 O instalador baixa o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verifica o SHA-256 antes de instalá-lo.

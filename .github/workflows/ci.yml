@@ -5,10 +5,21 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    outputs:
+      artifact_id:
+        value: ${{ jobs.attest.outputs.artifact_id }}
+      artifact_digest:
+        value: ${{ jobs.attest.outputs.artifact_digest }}
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  GOFLAGS: -mod=readonly
+  GOPROXY: https://proxy.golang.org
+  GOSUMDB: sum.golang.org
+  GOTOOLCHAIN: local
 
 jobs:
   test:
@@ -60,6 +71,9 @@ jobs:
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,6 +81,12 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
+      - name: verify Go dependencies
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code -- go.mod go.sum
       - name: build release assets
         shell: bash
         run: |
@@ -85,6 +105,7 @@ jobs:
                 go build -mod=readonly -trimpath -ldflags="$ldflags" -o "dist/$asset" .
             done
           done
+          git diff --exit-code -- go.mod go.sum
           cp install.sh install.ps1 LICENSE dist/
           cd dist
           sha256sum hypehost-cli_* install.sh install.ps1 LICENSE > checksums.txt
@@ -96,10 +117,52 @@ jobs:
             printf 'scanning %s\n' "$asset"
             go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 -mode=binary "$asset"
           done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hypehost-cli
           path: dist/
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  attest:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    needs: [test, lint, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      ARTIFACT_ID: ${{ needs.package.outputs.artifact_id }}
+      ARTIFACT_DIGEST: ${{ needs.package.outputs.artifact_digest }}
+    outputs:
+      artifact_id: ${{ steps.verify.outputs.artifact_id }}
+      artifact_digest: ${{ steps.verify.outputs.artifact_digest }}
+    steps:
+      - name: require the build artifact identity
+        shell: bash
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ env.ARTIFACT_ID }}
+          merge-multiple: true
+          path: dist/
+          digest-mismatch: error
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: verify the signed checksums
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh attestation verify dist/checksums.txt --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/ci.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          printf 'artifact_id=%s\nartifact_digest=%s\n' "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_OUTPUT"

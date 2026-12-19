@@ -41,7 +41,24 @@ $arch = switch ($nativeArch) {
     default { throw 'unsupported architecture. use AMD64 or ARM64' }
 }
 
-$repo = 'https://github.com/jeskesolutions/hypehost-cli'
+$githubRepo = 'jeskesolutions/hypehost-cli'
+$repo = "https://github.com/$githubRepo"
+if ($env:HYPEHOST_VERIFY_PROVENANCE -and $env:HYPEHOST_VERIFY_PROVENANCE -notin @('0', '1')) {
+    throw 'HYPEHOST_VERIFY_PROVENANCE must be 0 or 1'
+}
+$verifyProvenance = $env:HYPEHOST_VERIFY_PROVENANCE -eq '1'
+if ($verifyProvenance) {
+    $gh = Get-Command gh.exe -CommandType Application -ErrorAction SilentlyContinue
+    if (-not $gh) {
+        throw 'install GitHub CLI to verify release provenance'
+    }
+    if (-not $Version) {
+        $Version = & $gh.Source release view --repo $githubRepo --json tagName --jq .tagName
+        if ($LASTEXITCODE -ne 0 -or -not $Version) {
+            throw 'could not find a release tag for provenance verification'
+        }
+    }
+}
 if ($Version) {
     if ($Version -cnotmatch '\A[a-zA-Z0-9.+-]+\z') {
         throw 'invalid release tag'
@@ -73,6 +90,15 @@ try {
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $binary).Hash
     if (-not $expected.Success -or $actual -ne $expected.Groups[1].Value) {
         throw "SHA-256 verification failed for $asset"
+    }
+
+    if ($verifyProvenance) {
+        & $gh.Source attestation verify $binary --repo $githubRepo `
+            --signer-workflow "$githubRepo/.github/workflows/ci.yml" `
+            --source-ref "refs/tags/$Version" --deny-self-hosted-runners
+        if ($LASTEXITCODE -ne 0) {
+            throw "provenance verification failed for $asset"
+        }
     }
 
     if ([IO.File]::Exists($target)) {

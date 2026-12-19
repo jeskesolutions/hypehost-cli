@@ -23,7 +23,7 @@ O CLI tem **zero telemetria**. O diagnóstico HTTP é opcional e fica no arquivo
 
 ## instalação
 
-Os instaladores baixam o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verificam seu SHA-256 antes de instalá-lo.
+Os instaladores baixam o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verificam seu SHA-256 antes de instalá-lo. Para verificar também a origem dos arquivos, siga a [verificação de procedência](#verificação-de-procedência).
 
 ### linux e freebsd
 
@@ -70,6 +70,16 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 Use `HYPEHOST_VERSION` com uma tag publicada, como `v0.1.0`, para escolher a versão e `HYPEHOST_INSTALL_DIR` para escolher o diretório de instalação. No powershell, também é possível passar `-Version` e `-InstallDir`. Para baixar o instalador de uma tag específica, use `/releases/download/<tag>/` na URL.
+
+### verificação de procedência
+
+Para verificar o instalador antes de executá-lo, use o [GitHub CLI](https://cli.github.com/) autenticado com acesso de leitura ao repositório. Substitua a tag pela versão que baixou e use `install.ps1` no windows.
+
+```sh
+gh attestation verify ./install.sh --repo jeskesolutions/hypehost-cli --signer-workflow jeskesolutions/hypehost-cli/.github/workflows/ci.yml --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+```
+
+Defina `HYPEHOST_VERIFY_PROVENANCE=1` ao executar o instalador para exigir a atestação do binário pela CI da tag selecionada. O instalador interrompe a atualização se a verificação falhar.
 
 ### instalação a partir do código
 
@@ -195,6 +205,10 @@ Os catálogos de tradução ficam em [`internal/i18n/locales`](internal/i18n/loc
 O pacote público [`pkg/errors`](pkg/errors) reúne as categorias de erro do CLI. Importe-o como `hypeerrors` e use `errors.Is(err, hypeerrors.ErrInvalidInput)` para verificar uma categoria. Use `errors.As` com `hypeerrors.HTTPError` para obter o código HTTP por `StatusCode()`. A mensagem exibida pelo CLI segue o idioma configurado, e a causa original continua disponível via `errors.Unwrap`.
 
 O [workflow de CI](.github/workflows/ci.yml) roda testes no linux e no windows, verifica o código e gera os binários das seis combinações de sistema e arquitetura. Ao enviar uma tag como `v0.1.0`, o [workflow de release](.github/workflows/release.yml) publica os binários, instaladores, licença e `checksums.txt`. Tags com sufixo, como `v0.1.0-rc.1`, geram pré-releases.
+
+O workflow de release exige um commit da `main`. O build verifica os módulos Go, e um job separado atesta e verifica os arquivos. A publicação usa o `GITHUB_TOKEN` temporário em um runner separado para conferir o artefato exato e publicar os arquivos permitidos.
+
+O repositório limita as alterações na `main` e nas tags a administradores, exige Actions fixadas por SHA e bloqueia pushes que contenham credenciais detectadas. O GitHub bloqueia alterações nos arquivos e na tag de uma release imutável após a publicação.
 
 ## licença
 

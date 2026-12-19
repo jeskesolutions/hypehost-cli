@@ -44,8 +44,22 @@ case "$(uname -m)" in
     *) fail 'unsupported architecture. use AMD64 or ARM64' ;;
 esac
 
-repo=https://github.com/jeskesolutions/hypehost-cli
+github_repo=jeskesolutions/hypehost-cli
+repo="https://github.com/$github_repo"
 version=${HYPEHOST_VERSION:-}
+verify_provenance=${HYPEHOST_VERIFY_PROVENANCE:-0}
+case "$verify_provenance" in
+    0|1) ;;
+    *) fail 'HYPEHOST_VERIFY_PROVENANCE must be 0 or 1' ;;
+esac
+if [ "$verify_provenance" = 1 ]; then
+    command -v gh >/dev/null 2>&1 || fail 'install GitHub CLI to verify release provenance'
+    if [ -z "$version" ]; then
+        version=$(gh release view --repo "$github_repo" --json tagName --jq .tagName) ||
+            fail 'could not find a release tag for provenance verification'
+        [ -n "$version" ] || fail 'release tag required for provenance verification'
+    fi
+fi
 case "$version" in
     *[!a-zA-Z0-9.+-]*) fail 'invalid release tag in HYPEHOST_VERSION' ;;
     '') release="$repo/releases/latest/download" ;;
@@ -71,6 +85,13 @@ download "$release/checksums.txt" "$stage/checksums.txt" || fail 'could not down
 expected=$(awk -v asset="$asset" '$2 == asset { print $1; exit }' "$stage/checksums.txt")
 actual=$(checksum "$stage/$asset") || fail "could not calculate SHA-256 for $asset"
 [ "$actual" = "$expected" ] || fail "SHA-256 verification failed for $asset"
+
+if [ "$verify_provenance" = 1 ]; then
+    gh attestation verify "$stage/$asset" --repo "$github_repo" \
+        --signer-workflow "$github_repo/.github/workflows/ci.yml" \
+        --source-ref "refs/tags/$version" --deny-self-hosted-runners ||
+        fail "provenance verification failed for $asset"
+fi
 
 chmod 0755 "$stage/$asset"
 mv -f -- "$stage/$asset" "$target"

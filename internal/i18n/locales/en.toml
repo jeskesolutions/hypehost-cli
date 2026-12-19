@@ -110,6 +110,11 @@ update_verify_option = "HYPEHOST_VERIFY_PROVENANCE must be 0 or 1"
 update_busy = "another process is updating or has already updated the CLI. run update again"
 update_install_failed = "could not replace the CLI binary. check write permissions for the installation directory"
 
+uninstall_help = "uninstalls the CLI executable"
+uninstall_removed = "removed the CLI executable at %s"
+uninstall_busy = "the executable changed or is in use by another operation. try again"
+uninstall_failed = "could not remove the CLI executable. check permissions for the installation directory"
+
 api_argument_count = "expected %d argument(s), got %d"
 api_path_parameter = "parameter %s has invalid value %q"
 api_loading = "waiting for the API"

@@ -37,6 +37,9 @@ const (
 	ErrUpdateProvenance Kind = "could not verify update provenance"
 	ErrUpdateBusy       Kind = "another update is in progress"
 	ErrUpdateInstall    Kind = "could not replace the executable"
+
+	ErrUninstall     Kind = "could not remove the executable"
+	ErrUninstallBusy Kind = "the executable changed or is in use by another operation"
 )
 
 // Error returns the category's default display text.

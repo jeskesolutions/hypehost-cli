@@ -57,6 +57,8 @@ hypehost-cli tickets list
 
 Usa `hypehost-cli --help` para listar los comandos o añade `--help` al subcomando que quieras consultar. Ejecuta `hypehost-cli update` para actualizar el binario. Para obtener una salida estructurada, usa `--return json`, `--return yaml` o `--return toml`.
 
+Ejecuta `hypehost-cli uninstall` para eliminar el ejecutable. El token y las preferencias se conservan para una futura instalación.
+
 ## configuración
 
 `hypehost-cli config` muestra las preferencias y la ubicación del archivo. Las variables de entorno `HYPEHOST_API_URL`, `HYPEHOST_API_TOKEN` y `HYPEHOST_LANG` tienen prioridad sobre los valores guardados.

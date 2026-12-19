@@ -122,6 +122,11 @@ type Messages struct {
 	UpdateBusy             string `toml:"update_busy"`
 	UpdateInstallFailed    string `toml:"update_install_failed"`
 
+	UninstallHelp    string `toml:"uninstall_help"`
+	UninstallRemoved string `toml:"uninstall_removed"`
+	UninstallBusy    string `toml:"uninstall_busy"`
+	UninstallFailed  string `toml:"uninstall_failed"`
+
 	ConfigProtectTokenFlag string `toml:"config_protect_token_flag"`
 	ConfigTokenProtected   string `toml:"config_token_protected"`
 	ConfigTokenChanged     string `toml:"config_token_changed"`

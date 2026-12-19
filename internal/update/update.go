@@ -1,4 +1,4 @@
-// Package update installs verified stable releases of the CLI.
+// Package update installs verified stable releases and removes the installed CLI.
 package update
 
 import (
@@ -28,13 +28,7 @@ func Apply(ctx context.Context, current, userAgent string, verifyProvenance bool
 		return Result{}, err
 	}
 
-	executable, err := os.Executable()
-
-	if err != nil {
-		return Result{}, hypeerrors.Wrap(err, hypeerrors.ErrUpdateInstall, "")
-	}
-
-	target, err := filepath.EvalSymlinks(executable)
+	target, err := executablePath()
 
 	if err != nil {
 		return Result{}, hypeerrors.Wrap(err, hypeerrors.ErrUpdateInstall, "")
@@ -72,7 +66,7 @@ func (c releaseClient) apply(ctx context.Context, target, current string, verify
 		return Result{}, err
 	}
 
-	lock := flock.New(target+".update.lock", flock.SetPermissions(0o600))
+	lock := executableLock(target)
 	locked, err := lock.TryLock()
 
 	if err != nil {
@@ -141,6 +135,22 @@ func (c releaseClient) apply(ctx context.Context, target, current string, verify
 	result.Updated = true
 
 	return result, nil
+}
+
+func executablePath() (string, error) {
+	executable, err := os.Executable()
+
+	if err != nil {
+		return "", err
+	}
+
+	return filepath.EvalSymlinks(executable)
+}
+
+// Both operations lock a separate file so replacing the executable cannot
+// change the identity of the lock.
+func executableLock(target string) *flock.Flock {
+	return flock.New(target+".update.lock", flock.SetPermissions(0o600))
 }
 
 func binaryName() string {

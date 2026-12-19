@@ -1,3 +1,4 @@
+// Package api provides the shared HTTP transport for the HypeHost client API.
 package api
 
 import (
@@ -19,6 +20,7 @@ import (
 // releaseVersion contains the Git tag set by the release build.
 var releaseVersion string
 
+// Client sends authenticated requests to one HypeHost API base URL.
 type Client struct {
 	baseURL   *url.URL
 	token     string
@@ -27,8 +29,11 @@ type Client struct {
 	logger    *log.Logger
 }
 
+// NewClient creates a client with a 15-second request timeout. A nil logger
+// disables HTTP diagnostics.
 func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 	endpoint, err := ParseBaseURL(baseURL)
+
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +44,8 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 		userAgent: cliUserAgent(),
 		http: &http.Client{
 			Timeout: 15 * time.Second,
+			// Keep credentials scoped to the configured URL. DoJSON
+			// classifies the redirect response.
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -49,31 +56,41 @@ func NewClient(baseURL, token string, logger *log.Logger) (*Client, error) {
 
 func cliUserAgent() string {
 	version := releaseVersion
+
 	if version == "" {
 		if info, ok := debug.ReadBuildInfo(); ok {
 			version = info.Main.Version
 		}
 	}
+
 	if version == "" || version == "(devel)" {
 		version = "dev"
 	}
+
 	return "HypeHost-CLI/" + strings.TrimPrefix(version, "v")
 }
 
+// ParseBaseURL parses an absolute base URL with an HTTP or HTTPS scheme.
 func ParseBaseURL(baseURL string) (*url.URL, error) {
 	endpoint, err := url.Parse(baseURL)
+
 	if err != nil {
 		return nil, hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, "")
 	}
+
 	if endpoint.Host == "" || (endpoint.Scheme != "https" && endpoint.Scheme != "http") {
 		return nil, hypeerrors.ErrInvalidURL
 	}
+
 	return endpoint, nil
 }
 
 // DoJSON sends a request to a path relative to the API base URL. A nil input
-// omits the request body, and a nil output discards the response body.
-// Logs include the route, so keep credentials and query values out of it.
+// omits the request body. A nil output or HTTP 204 skips JSON decoding.
+// A response outside the 2xx range returns a typed HTTP error. The status is
+// zero if the request fails before receiving a response.
+// Diagnostics log the route. Use a credential-free route and pass query values
+// separately.
 func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Values, input, output any) (status int, err error) {
 	if c.logger != nil {
 		started := time.Now()
@@ -84,53 +101,72 @@ func (c *Client) DoJSON(ctx context.Context, method, route string, query url.Val
 	}
 
 	endpoint := c.baseURL.JoinPath(route)
+
 	if len(query) > 0 {
 		values := endpoint.Query()
+
 		for name, entries := range query {
 			values[name] = entries
 		}
+
 		endpoint.RawQuery = values.Encode()
 	}
 
 	var body io.Reader
+
 	if input != nil {
 		data, err := json.Marshal(input)
+
 		if err != nil {
 			return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not encode request body")
 		}
+
 		body = bytes.NewReader(data)
 	}
+
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
+
 	if err != nil {
 		return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not create request")
 	}
+
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("User-Agent", c.userAgent)
 	req.Header.Set("Cache-Control", "no-cache, no-store, max-age=0")
 	req.Header.Set("Pragma", "no-cache")
+
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 
 	resp, err := c.http.Do(req)
+
 	if err != nil {
 		return 0, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "")
 	}
+
 	defer func() { _ = resp.Body.Close() }()
 
 	status = resp.StatusCode
+
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
 		return status, hypeerrors.HTTPError(status)
 	}
+
 	if output == nil || status == http.StatusNoContent {
 		_, err := io.Copy(io.Discard, resp.Body)
+
 		return status, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not read response body")
 	}
+
 	if err := json.NewDecoder(resp.Body).Decode(output); err != nil {
 		return status, hypeerrors.Wrap(err, hypeerrors.ErrInvalidResponse, "")
 	}
+
+	// Drain the remaining body so the transport can reuse the connection.
 	_, err = io.Copy(io.Discard, resp.Body)
+
 	return status, hypeerrors.Wrap(err, hypeerrors.ErrRequestFailed, "could not read response body")
 }
 

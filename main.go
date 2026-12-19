@@ -1,3 +1,4 @@
+// Command hypehost-cli manages HypeHost resources from the terminal.
 package main
 
 import (

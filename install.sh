@@ -9,6 +9,7 @@ fail() {
 download() {
     url=$1
     output=$2
+
     if command -v curl >/dev/null 2>&1; then
         curl --disable --fail --silent --show-error --location \
             --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 15 \
@@ -38,6 +39,7 @@ case "$(uname -s)" in
     FreeBSD) platform=freebsd ;;
     *) fail 'use install.sh on linux or freebsd, or install.ps1 on windows' ;;
 esac
+
 case "$(uname -m)" in
     x86_64|amd64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;
@@ -52,14 +54,18 @@ case "$verify_provenance" in
     0|1) ;;
     *) fail 'HYPEHOST_VERIFY_PROVENANCE must be 0 or 1' ;;
 esac
+
 if [ "$verify_provenance" = 1 ]; then
     command -v gh >/dev/null 2>&1 || fail 'install GitHub CLI to verify release provenance'
+
+    # Resolve the tag once so the downloads and attestation use the same release.
     if [ -z "$version" ]; then
         version=$(gh release view --repo "$github_repo" --json tagName --jq .tagName) ||
             fail 'could not find a release tag for provenance verification'
         [ -n "$version" ] || fail 'release tag required for provenance verification'
     fi
 fi
+
 case "$version" in
     *[!a-zA-Z0-9.+-]*) fail 'invalid release tag in HYPEHOST_VERSION' ;;
     '') release="$repo/releases/latest/download" ;;
@@ -71,10 +77,12 @@ case "$install_dir" in
     /*) ;;
     *) install_dir="$PWD/$install_dir" ;;
 esac
+
 mkdir -p "$install_dir"
 target="$install_dir/hypehost-cli"
 [ ! -d "$target" ] || fail "installation path is a directory ($target)"
 
+# Verify the staged binary on the destination filesystem before replacing the installed copy.
 stage=$(mktemp -d "$install_dir/.hypehost-cli.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM

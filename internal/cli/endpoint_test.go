@@ -36,9 +36,11 @@ func testAPIEnvironment(t *testing.T) i18n.Messages {
 	transport := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = transport })
 	messages, err := i18n.Current("")
+
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return messages
 }
 
@@ -51,9 +53,11 @@ func executeAPICommand(t *testing.T, messages i18n.Messages, args, input string)
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	err := cmd.ExecuteContext(t.Context())
+
 	if stderr.Len() != 0 {
 		t.Errorf("unexpected stderr: %q", stderr.String())
 	}
+
 	return stdout.String(), err
 }
 
@@ -177,42 +181,53 @@ func TestAPICatalogCommands(t *testing.T) {
 		{args: "tickets list", request: "GET v1/tickets"},
 		{args: "tickets show 123", request: "GET v1/tickets/123"},
 	}
+
 	if len(cases) != len(endpoints) {
 		t.Fatalf("tested %d of %d endpoints", len(cases), len(endpoints))
 	}
+
 	for _, test := range cases {
 		t.Run(test.args, func(t *testing.T) {
 			calls := 0
 			http.DefaultTransport = apiTestTransport(func(req *http.Request) (*http.Response, error) {
 				calls++
 				request := req.Method + " " + strings.TrimPrefix(req.URL.RequestURI(), "/api/client/")
+
 				if req.URL.Host != "example.invalid" || request != test.request {
 					t.Errorf("got %q, want %q", request, test.request)
 				}
+
 				if req.Header.Get("Authorization") != "Bearer test-token" ||
 					!strings.Contains(req.Header.Get("Cache-Control"), "no-store") {
 					t.Errorf("missing authorization or cache directive")
 				}
+
 				agent := req.Header.Get("User-Agent")
+
 				if version, ok := strings.CutPrefix(agent, "HypeHost-CLI/"); !ok || version == "" {
 					t.Errorf("expected a versioned User-Agent, got %q", agent)
 				}
+
 				if req.Body != nil {
 					defer func() { _ = req.Body.Close() }()
 					body, err := io.ReadAll(req.Body)
+
 					if err != nil || !sameJSON(string(body), test.body) || req.Header.Get("Content-Type") != "application/json" {
 						t.Errorf("got body %q, want %q (%v)", body, test.body, err)
 					}
 				} else if test.body != "" {
 					t.Errorf("missing body %s", test.body)
 				}
+
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(reply))}, nil
 			})
 
 			output, err := executeAPICommand(t, messages, test.args+" --return json", test.input)
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if calls != 1 || !sameJSON(output, reply) {
 				t.Errorf("got %d requests and output %q", calls, output)
 			}
@@ -222,6 +237,7 @@ func TestAPICatalogCommands(t *testing.T) {
 
 func sameJSON(a, b string) bool {
 	var first, second any
+
 	return json.Unmarshal([]byte(a), &first) == nil &&
 		json.Unmarshal([]byte(b), &second) == nil && reflect.DeepEqual(first, second)
 }
@@ -232,6 +248,7 @@ func TestEndpointOutput(t *testing.T) {
 		if req.Method == http.MethodDelete {
 			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
 		}
+
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Body: io.NopCloser(strings.NewReader(
@@ -240,25 +257,34 @@ func TestEndpointOutput(t *testing.T) {
 		}, nil
 	})
 	text, err := executeAPICommand(t, messages, "notifications list", "")
+
 	if err != nil || !strings.HasPrefix(text, logo+"\n") || !strings.Contains(text, "title  test notification") {
 		t.Fatalf("unexpected terminal output: %q (%v)", text, err)
 	}
+
 	yaml, err := executeAPICommand(t, messages, "notifications list --return yaml", "")
+
 	if err != nil || !strings.HasPrefix(yaml, "- ") || !strings.Contains(yaml, "test notification") {
 		t.Fatalf("unexpected YAML output: %q (%v)", yaml, err)
 	}
+
 	tomlOutput, err := executeAPICommand(t, messages, "notifications list --return toml", "")
+
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	var document struct {
 		Data []struct{ ID string } `toml:"data"`
 	}
+
 	if err := toml.Unmarshal([]byte(tomlOutput), &document); err != nil || len(document.Data) != 1 ||
 		document.Data[0].ID != "example-notification" {
 		t.Fatalf("unexpected TOML output: %q (%v)", tomlOutput, err)
 	}
+
 	output, err := executeAPICommand(t, messages, "cloud firewall flush a1b2c3d4 --return json", "")
+
 	if err != nil || !sameJSON(output, `{"status":204}`) {
 		t.Fatalf("unexpected HTTP 204 result: %q (%v)", output, err)
 	}
@@ -292,6 +318,7 @@ func TestEndpointQuantityOutput(t *testing.T) {
 			number: "1250000",
 		},
 	}
+
 	for _, test := range cases {
 		t.Run(test.command, func(t *testing.T) {
 			http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
@@ -301,19 +328,24 @@ func TestEndpointQuantityOutput(t *testing.T) {
 				}, nil
 			})
 			output, err := executeAPICommand(t, messages, test.command, "")
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			for _, quantity := range test.quantities {
 				if !strings.Contains(output, quantity) {
 					t.Errorf("expected %q in terminal output:\n%s", quantity, output)
 				}
 			}
+
 			for _, format := range []string{"json", "yaml", "toml"} {
 				output, err := executeAPICommand(t, messages, test.command+" --return "+format, "")
+
 				if err != nil || !strings.Contains(output, test.number) {
 					t.Fatalf("expected original number in %s output, got %q (%v)", format, output, err)
 				}
+
 				if format == "json" && !sameJSON(output, test.response) {
 					t.Errorf("JSON output changed the API data: %s", output)
 				}
@@ -326,8 +358,10 @@ func TestEndpointInputErrors(t *testing.T) {
 	messages := testAPIEnvironment(t)
 	http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
 		t.Fatal("invalid input made an HTTP request")
+
 		return nil, nil
 	})
+
 	for _, args := range []string{
 		"tickets show 0",
 		"cloud list --per-page 101",
@@ -347,6 +381,7 @@ func TestEndpointInputErrors(t *testing.T) {
 
 func TestAPICommandErrorsPreserveCause(t *testing.T) {
 	messages := testAPIEnvironment(t)
+
 	for _, command := range []struct {
 		args            string
 		statusMessage   string
@@ -361,10 +396,12 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 			})
 			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
 			var status hypeerrors.HTTPError
+
 			if !errors.Is(err, hypeerrors.ErrRequestFailed) || !errors.As(err, &status) ||
 				status.StatusCode() != http.StatusForbidden {
 				t.Fatalf("expected a typed HTTP 403 error, got %v", err)
 			}
+
 			if want := fmt.Sprintf(command.statusMessage, http.StatusForbidden); err.Error() != want {
 				t.Errorf("got %q, want %q", err.Error(), want)
 			}
@@ -378,9 +415,11 @@ func TestAPICommandErrorsPreserveCause(t *testing.T) {
 			})
 			_, err := executeAPICommand(t, messages, command.args+" --return json", "")
 			var syntax *json.SyntaxError
+
 			if !errors.Is(err, hypeerrors.ErrInvalidResponse) || !errors.As(err, &syntax) {
 				t.Fatalf("expected a classified response error with JSON cause, got %v", err)
 			}
+
 			if err.Error() != command.responseMessage {
 				t.Errorf("got %q, want %q", err.Error(), command.responseMessage)
 			}
@@ -392,19 +431,25 @@ func TestAPICommandTranslations(t *testing.T) {
 	for _, locale := range []string{"pt-BR", "es", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			messages, err := i18n.Load(locale)
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			root := newRootCommand(messages)
+
 			for _, endpoint := range endpoints {
 				cmd, remaining, err := root.Find(strings.Fields(endpoint.command))
+
 				if err != nil || len(remaining) != 0 {
 					t.Fatalf("cannot find %q: %v", endpoint.command, err)
 				}
+
 				for cmd != root {
 					if strings.TrimSpace(cmd.Short) == "" {
 						t.Errorf("missing description for %q", cmd.CommandPath())
 					}
+
 					cmd = cmd.Parent()
 				}
 			}

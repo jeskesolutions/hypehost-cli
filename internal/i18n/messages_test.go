@@ -43,19 +43,25 @@ func TestCurrent(t *testing.T) {
 			locale: "pt-BR",
 		},
 	}
+
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			for _, key := range []string{"HYPEHOST_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 				t.Setenv(key, test.env[key])
 			}
+
 			want, err := Load(test.locale)
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			got, err := Current(test.saved)
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("selected %q, want %q", Locale(test.saved), test.locale)
 			}
@@ -65,20 +71,26 @@ func TestCurrent(t *testing.T) {
 
 func TestEmbeddedCatalogsContainEveryMessage(t *testing.T) {
 	files, err := catalogs.ReadDir("locales")
+
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	for _, file := range files {
 		locale := strings.TrimSuffix(file.Name(), ".toml")
 		t.Run(locale, func(t *testing.T) {
 			t.Parallel()
 			messages, err := Load(locale)
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			fields := reflect.ValueOf(messages)
+
 			for i := range fields.NumField() {
 				field := fields.Field(i)
+
 				if field.IsZero() || (field.Kind() == reflect.String && strings.TrimSpace(field.String()) == "") {
 					key := fields.Type().Field(i).Tag.Get("toml")
 					t.Errorf("missing translation for %q", key)

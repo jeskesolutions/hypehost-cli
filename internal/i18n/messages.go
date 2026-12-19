@@ -1,3 +1,4 @@
+// Package i18n resolves the CLI language and loads its embedded TOML catalogs.
 package i18n
 
 import (
@@ -17,6 +18,8 @@ const defaultLocale = "pt-BR"
 //go:embed locales/*.toml
 var catalogs embed.FS
 
+// Messages contains the CLI text for one locale. APICommands uses full
+// space-separated command paths as keys.
 type Messages struct {
 	Root               string `toml:"root"`
 	Profile            string `toml:"profile"`
@@ -115,39 +118,55 @@ type Messages struct {
 	APICommands map[string]string `toml:"api_commands"`
 }
 
+// Current loads the catalog selected by Locale.
 func Current(saved string) (Messages, error) {
 	return Load(Locale(saved))
 }
 
+// ConfiguredLocale selects the supported language from HYPEHOST_LANG or the
+// saved setting, in that order. An empty result indicates setup needs a language.
 func ConfiguredLocale(saved string) string {
 	if locale := NormalizeLocale(os.Getenv("HYPEHOST_LANG")); locale != "" {
 		return locale
 	}
+
 	return NormalizeLocale(saved)
 }
 
+// Locale prefers ConfiguredLocale. It then considers the first non-empty value
+// of HYPEHOST_LANG, LC_ALL, LC_MESSAGES, and LANG. Missing or unsupported
+// values fall back to Brazilian Portuguese.
 func Locale(saved string) string {
 	if locale := ConfiguredLocale(saved); locale != "" {
 		return locale
 	}
+
 	for _, key := range []string{"HYPEHOST_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 		value := strings.TrimSpace(os.Getenv(key))
+
 		if value == "" {
 			continue
 		}
+
 		if locale := NormalizeLocale(value); locale != "" {
 			return locale
 		}
+
 		return defaultLocale
 	}
+
 	return defaultLocale
 }
 
+// NormalizeLocale maps a language or regional locale to pt-BR, es, or en.
+// An unsupported language returns an empty string.
 func NormalizeLocale(value string) string {
 	locale := strings.ToLower(strings.TrimSpace(value))
+
 	if end := strings.IndexAny(locale, "-_.@"); end >= 0 {
 		locale = locale[:end]
 	}
+
 	switch locale {
 	case "pt":
 		return defaultLocale
@@ -158,14 +177,20 @@ func NormalizeLocale(value string) string {
 	}
 }
 
+// Load reads the embedded catalog for a canonical locale returned by Locale
+// or NormalizeLocale.
 func Load(locale string) (Messages, error) {
 	data, err := catalogs.ReadFile("locales/" + locale + ".toml")
+
 	if err != nil {
 		return Messages{}, hypeerrors.Wrap(err, hypeerrors.ErrTranslation, fmt.Sprintf("could not read translations for %s", locale))
 	}
+
 	var messages Messages
+
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&messages); err != nil {
 		return Messages{}, hypeerrors.Wrap(err, hypeerrors.ErrTranslation, fmt.Sprintf("could not decode translations for %s", locale))
 	}
+
 	return messages, nil
 }

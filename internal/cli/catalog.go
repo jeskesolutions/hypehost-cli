@@ -38,6 +38,8 @@ var firewallRuleBody = bodyParameters{
 	required: []string{"type", "action"},
 }
 
+// endpoints connects command paths to API routes and the flags each route accepts.
+// The full command paths also identify their descriptions in the locale catalogs.
 var endpoints = []endpoint{
 	{command: "notifications list", method: http.MethodGet, route: "v1/notifications"},
 	{command: "notifications read", method: http.MethodPost, route: "v1/notifications/{id}/read"},
@@ -197,21 +199,27 @@ var endpoints = []endpoint{
 	{command: "tickets show", method: http.MethodGet, route: "v1/tickets/{id}"},
 }
 
+// addAPICommands shares parent commands for entries with the same path prefix.
 func addAPICommands(root *cobra.Command, messages i18n.Messages) {
 	groups := map[string]*cobra.Command{"": root}
+
 	for _, operation := range endpoints {
 		parts := strings.Fields(operation.command)
 		parent := root
+
 		for depth, name := range parts[:len(parts)-1] {
 			path := strings.Join(parts[:depth+1], " ")
 			group := groups[path]
+
 			if group == nil {
 				group = &cobra.Command{Use: name, Short: messages.APICommands[path]}
 				parent.AddCommand(group)
 				groups[path] = group
 			}
+
 			parent = group
 		}
+
 		parent.AddCommand(newEndpointCommand(operation, parts[len(parts)-1], messages))
 	}
 }

@@ -7,6 +7,7 @@ import "fmt"
 // as the target of errors.Is.
 type Kind string
 
+// These categories serve as errors.Is targets across the CLI.
 const (
 	ErrInvalidInput    Kind = "invalid input"
 	ErrInputRequired   Kind = "input required"
@@ -27,6 +28,7 @@ const (
 	ErrTranslation     Kind = "could not load translations"
 )
 
+// Error returns the category's default display text.
 func (k Kind) Error() string { return string(k) }
 
 // Error keeps the display message and the original cause available separately.
@@ -47,27 +49,37 @@ func Wrap(cause error, kind Kind, message string) error {
 	if cause == nil {
 		return nil
 	}
+
 	return &Error{Kind: kind, Message: message, Cause: cause}
 }
 
+// Error returns the display message or falls back to the category's default text.
 func (e *Error) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
+
 	return e.Kind.Error()
 }
 
+// Unwrap exposes the cause to errors.Is and errors.As.
 func (e *Error) Unwrap() error { return e.Cause }
 
+// Is matches a Kind target against the error's category.
 func (e *Error) Is(target error) bool {
 	kind, ok := target.(Kind)
+
 	return ok && kind == e.Kind
 }
 
 // HTTPError is the status of a failed HTTP response.
 type HTTPError int
 
-func (e HTTPError) Error() string   { return fmt.Sprintf("HTTP %d", e) }
+// Error formats the HTTP status for display.
+func (e HTTPError) Error() string { return fmt.Sprintf("HTTP %d", e) }
+
+// StatusCode returns the server's HTTP status code.
 func (e HTTPError) StatusCode() int { return int(e) }
 
+// Is classifies HTTP failures as ErrRequestFailed.
 func (e HTTPError) Is(target error) bool { return target == ErrRequestFailed }

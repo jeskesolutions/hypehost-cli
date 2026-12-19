@@ -28,12 +28,14 @@ func (m *secretPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "esc", "ctrl+c", "ctrl+d":
 			m.canceled = true
+
 			return m, tea.Quit
 		case "enter":
 			if len(m.input) != 0 {
 				m.values = append(m.values, string(m.input))
 				clear(m.input)
 				m.input = m.input[:0]
+
 				if len(m.values) == len(m.labels) {
 					return m, tea.Quit
 				}
@@ -52,6 +54,7 @@ func (m *secretPrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		m.appendText(msg.Content)
 	}
+
 	return m, nil
 }
 
@@ -67,24 +70,33 @@ func (m *secretPrompt) View() tea.View {
 	if m.canceled || len(m.values) == len(m.labels) {
 		return tea.NewView("")
 	}
+
 	masked := strings.Repeat("•", min(len(m.input), 16))
+
 	return tea.NewView(accent + m.labels[len(m.values)] + reset + "  " + masked)
 }
 
+// promptSecrets collects masked values in label order. Interactive prompts use
+// stderr so they can run alongside structured output on stdout.
 func promptSecrets(cmd *cobra.Command, messages i18n.Messages, unavailable string, labels ...string) ([]string, error) {
 	input := cmd.InOrStdin()
 	output := cmd.ErrOrStderr()
+
 	if !isTerminal(input) || !isTerminal(output) {
 		return nil, hypeerrors.New(hypeerrors.ErrInputRequired, unavailable)
 	}
+
 	model := &secretPrompt{labels: labels}
 	defer func() { clear(model.input) }()
 	_, err := tea.NewProgram(model, tea.WithContext(cmd.Context()), tea.WithInput(input), tea.WithOutput(output)).Run()
+
 	if model.canceled || errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
 		return nil, &hypeerrors.Error{Kind: hypeerrors.ErrInterrupted, Message: messages.Interrupted, Cause: err}
 	}
+
 	if err != nil {
 		return nil, hypeerrors.Wrap(err, hypeerrors.ErrReadInput, unavailable)
 	}
+
 	return model.values, nil
 }

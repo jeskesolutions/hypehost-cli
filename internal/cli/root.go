@@ -1,3 +1,4 @@
+// Package cli builds the command tree and handles terminal input and output.
 package cli
 
 import (
@@ -18,18 +19,24 @@ const logo = `    ##                 _    _                  _    _           _
  ###    ##   ###               __/ | |
        #       ##             |___/|_|`
 
+// Execute loads the active language and runs the command selected by the arguments.
 func Execute() error {
 	var language string
+
 	if path, err := config.Path(); err == nil {
 		if settings, err := config.Read(path); err == nil {
 			language = settings.Language
 		}
 	}
+
 	messages, err := i18n.Current(language)
+
 	if err != nil {
 		return err
 	}
+
 	cobra.MousetrapHelpText = messages.OpenInTerminal + "\n"
+
 	return newRootCommand(messages).Execute()
 }
 
@@ -42,12 +49,15 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			prepared, err := prepareCommand(cmd, messages)
+
 			if err != nil {
 				return err
 			}
+
 			if prepared.format == "" {
 				return nil
 			}
+
 			return writeStructured(
 				cmd.OutOrStdout(),
 				prepared.format,
@@ -60,5 +70,6 @@ func newRootCommand(messages i18n.Messages) *cobra.Command {
 	root.AddCommand(newMeCommand(messages), newConfigCommand(messages))
 	addAPICommands(root, messages)
 	localizeCobra(root, messages)
+
 	return root
 }

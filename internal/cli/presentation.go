@@ -36,8 +36,10 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		if err := showCommandBanner(cmd, messages, false); err != nil {
 			cmd.PrintErrln(err)
+
 			return
 		}
+
 		defaultHelp(cmd, args)
 	})
 
@@ -49,13 +51,17 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 	help.Run = nil
 	help.RunE = func(cmd *cobra.Command, args []string) error {
 		target, remaining, err := root.Find(args)
+
 		if err != nil {
 			return err
 		}
+
 		if err := noArgs(messages)(target, remaining); err != nil {
 			return err
 		}
+
 		target.SetContext(cmd.Context())
+
 		return target.Help()
 	}
 
@@ -70,14 +76,17 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 		"fish":       "%s completion fish | source",
 		"powershell": "%s completion powershell | Out-String | Invoke-Expression",
 	}
+
 	for _, shell := range completion.Commands() {
 		shell.Short = fmt.Sprintf(messages.ShellCompletion, shell.Name())
 		sessionCommand := fmt.Sprintf(sessionCommands[shell.Name()], root.Name())
 		shell.Long = shell.Short + "\n\n" + fmt.Sprintf(messages.ShellLoad, sessionCommand)
 		shell.Args = noArgs(messages)
+
 		if flag := shell.Flags().Lookup("no-descriptions"); flag != nil {
 			flag.Usage = messages.NoDescriptions
 		}
+
 		generate := shell.RunE
 		shell.RunE = func(cmd *cobra.Command, args []string) error {
 			if isTerminal(cmd.OutOrStdout()) {
@@ -85,12 +94,15 @@ func localizeCobra(root *cobra.Command, messages i18n.Messages) {
 					return err
 				}
 			}
+
 			if err := generate(cmd, args); err != nil {
 				return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 			}
+
 			return nil
 		}
 	}
+
 	localizeHelpFlags(root, messages)
 }
 
@@ -98,6 +110,7 @@ func localizeHelpFlags(cmd *cobra.Command, messages i18n.Messages) {
 	cmd.DisableFlagsInUseLine = true
 	cmd.InitDefaultHelpFlag()
 	cmd.Flags().Lookup("help").Usage = messages.HelpFlag
+
 	for _, child := range cmd.Commands() {
 		localizeHelpFlags(child, messages)
 	}
@@ -108,6 +121,7 @@ func noArgs(messages i18n.Messages) cobra.PositionalArgs {
 		if len(args) != 0 {
 			return hypeerrors.New(hypeerrors.ErrInvalidInput, fmt.Sprintf(messages.UnknownCommand, args[0], cmd.CommandPath()))
 		}
+
 		return nil
 	}
 }
@@ -117,6 +131,7 @@ func optionError(messages i18n.Messages, err error) error {
 	var missing *pflag.ValueRequiredError
 	var invalid *pflag.InvalidValueError
 	message := messages.InvalidOption
+
 	switch {
 	case errors.As(err, &unknown):
 		message = fmt.Sprintf(messages.UnknownOption, optionName(unknown.GetSpecifiedName(), unknown.GetSpecifiedShortnames()))
@@ -125,6 +140,7 @@ func optionError(messages i18n.Messages, err error) error {
 	case errors.As(err, &invalid):
 		message = fmt.Sprintf(messages.InvalidOptionValue, invalid.GetValue(), "--"+invalid.GetFlag().Name)
 	}
+
 	return hypeerrors.Wrap(err, hypeerrors.ErrInvalidInput, message)
 }
 
@@ -132,5 +148,6 @@ func optionName(name, shorthands string) string {
 	if shorthands != "" {
 		return "-" + name
 	}
+
 	return "--" + name
 }

@@ -18,15 +18,22 @@ type preparedCommand struct {
 	format   string
 }
 
+// prepareCommand resolves configuration and output before a command runs.
+// First-run setup requires all three streams to be terminals. An explicit
+// structured --return flag bypasses setup.
 func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand, error) {
 	settings, err := readUserConfig(messages)
+
 	if err != nil {
 		return preparedCommand{}, err
 	}
+
 	format, err := returnFormat(cmd, settings.ReturnType, messages)
+
 	if err != nil {
 		return preparedCommand{}, err
 	}
+
 	prepared := preparedCommand{settings: settings, messages: messages, format: format}
 
 	interactive := isTerminal(cmd.InOrStdin()) && isTerminal(cmd.OutOrStdout()) && isTerminal(cmd.ErrOrStderr())
@@ -36,87 +43,115 @@ func prepareCommand(cmd *cobra.Command, messages i18n.Messages) (preparedCommand
 	setup := interactive && !machineRequested && (needsLanguage || needsToken)
 
 	root := !cmd.HasParent()
+
 	if root && format == "" && !setup {
 		err = showBanner(cmd, cmd.OutOrStdout(), messages, false)
 	} else {
 		err = showCommandBanner(cmd, messages, format != "")
 	}
+
 	if err != nil {
 		return preparedCommand{}, err
 	}
+
 	if setup {
 		if err := prepared.setup(cmd, needsLanguage, needsToken); err != nil {
 			return preparedCommand{}, err
 		}
 	}
+
 	if root && interactive && !machineRequested && prepared.settings.EncryptedToken != "" {
 		if _, err := prepared.tokenForCommand(cmd); err != nil {
 			return preparedCommand{}, err
 		}
 	}
+
 	return prepared, nil
 }
 
 func (p *preparedCommand) setup(cmd *cobra.Command, needsLanguage, needsToken bool) error {
 	path, err := config.Path()
+
 	if err != nil {
 		return configError(p.messages, path, err)
 	}
+
 	var language, token string
+
 	if needsLanguage {
 		language, err = chooseLanguage(cmd, p.messages)
+
 		if err != nil {
 			return err
 		}
+
 		p.messages, err = i18n.Load(language)
+
 		if err != nil {
 			return err
 		}
 	}
+
 	if needsToken {
 		if err := guideTokenCreation(cmd, p.messages, p.settings.APIURL()); err != nil {
 			return err
 		}
+
 		token, err = readTokenForConfig(cmd, p.messages)
+
 		if err != nil {
 			return err
 		}
 	}
+
 	p.settings, err = config.Update(cmd.Context(), path, func(settings *config.Settings) error {
 		if language != "" {
 			settings.Language = language
 		}
+
 		if token != "" && !settings.HasToken() {
 			settings.Token = token
 		}
+
 		return nil
 	})
+
 	if err != nil {
 		return configError(p.messages, path, err)
 	}
+
 	return showSetupText(cmd, p.messages, p.messages.ConfigSaved)
 }
 
 func guideTokenCreation(cmd *cobra.Command, messages i18n.Messages, apiURL string) error {
 	link, err := tokenPageURL(apiURL)
+
 	if err != nil {
 		return hypeerrors.Wrap(err, hypeerrors.ErrInvalidURL, messages.InvalidURL)
 	}
+
 	guide := strings.Join([]string{messages.SetupTokenTitle, link, "", messages.SetupTokenGuide}, "\n")
+
 	if err := showSetupText(cmd, messages, guide); err != nil {
 		return err
 	}
+
 	if err := openBrowser(link); err != nil {
 		return showSetupText(cmd, messages, messages.SetupBrowserFailed)
 	}
+
 	return nil
 }
 
+// tokenPageURL maps the API base URL to the token settings page, retaining any
+// deployment path prefix before /api/client.
 func tokenPageURL(apiURL string) (string, error) {
 	endpoint, err := api.ParseBaseURL(apiURL)
+
 	if err != nil {
 		return "", err
 	}
+
 	endpoint.Path = strings.TrimSuffix(strings.TrimRight(endpoint.Path, "/"), "/api/client")
 	endpoint.RawPath = strings.TrimSuffix(strings.TrimRight(endpoint.RawPath, "/"), "/api/client")
 	endpoint.User = nil
@@ -124,6 +159,7 @@ func tokenPageURL(apiURL string) (string, error) {
 	endpoint.ForceQuery = false
 	endpoint.Fragment = ""
 	endpoint.RawFragment = ""
+
 	return endpoint.JoinPath("user", "api-tokens").String(), nil
 }
 
@@ -131,11 +167,14 @@ func showSetupText(cmd *cobra.Command, messages i18n.Messages, text string) erro
 	return showTerminal(cmd.Context(), cmd.ErrOrStderr(), messages, "", func(_ context.Context, styled bool) (string, error) {
 		if styled {
 			title, rest, _ := strings.Cut(text, "\n")
+
 			if rest != "" {
 				return accent + title + reset + "\n" + rest, nil
 			}
+
 			return accent + title + reset, nil
 		}
+
 		return text, nil
 	})
 }

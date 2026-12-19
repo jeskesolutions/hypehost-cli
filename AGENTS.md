@@ -6,6 +6,7 @@ escreva traços de pontuação com o hífen ASCII (`-`) na documentação, nos c
 
 - use as skills de Go instaladas em `~/.agents/skills`. para comandos, consulte `golang-cli` e `golang-spf13-cobra`. para mudanças em credenciais ou no transporte HTTP, consulte `golang-security` e `golang-error-handling`.
 - use Context7 antes de trabalhar com bibliotecas, SDKs, APIs ou ferramentas. resolva o identificador da biblioteca e consulte a documentação do tópico e da versão usados no projeto. se o Context7 estiver indisponível, consulte a documentação oficial.
+- separe blocos de controle e retornos finais das etapas ao redor com uma linha em branco. documente APIs exportadas com GoDoc e explique decisões internas que afetam a manutenção.
 - formate os arquivos Go alterados com `goimports -w -local github.com/jeskesolutions/hypehost-cli <arquivos>`. valide com `golangci-lint run ./...` e `go test ./...`. ao alterar integração com terminal, navegador ou arquivos, confira o comportamento no linux e a compilação para windows.
 
 ## contratos do CLI

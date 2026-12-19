@@ -33,18 +33,23 @@ func TestTokenPageURL(t *testing.T) {
 			base: "file:///tmp/api/client",
 		},
 	}
+
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			link, err := tokenPageURL(test.base)
+
 			if test.want == "" {
 				if err == nil {
 					t.Fatal("expected an error for a non-web URL")
 				}
+
 				return
 			}
+
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if link != test.want {
 				t.Errorf("token page = %q, want %q", link, test.want)
 			}

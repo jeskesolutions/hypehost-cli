@@ -32,9 +32,11 @@ func (m *languagePrompt) Init() tea.Cmd { return nil }
 
 func (m *languagePrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyPressMsg)
+
 	if !ok {
 		return m, nil
 	}
+
 	switch key.String() {
 	case "up":
 		m.index = max(0, m.index-1)
@@ -43,11 +45,14 @@ func (m *languagePrompt) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "enter":
 		m.selected = setupLanguages[m.index].code
 		m.done = true
+
 		return m, tea.Quit
 	case "esc", "ctrl+c", "ctrl+d":
 		m.done = true
+
 		return m, tea.Quit
 	}
+
 	return m, nil
 }
 
@@ -55,27 +60,34 @@ func (m *languagePrompt) View() tea.View {
 	if m.done {
 		return tea.NewView("")
 	}
+
 	lines := []string{accent + m.messages.SetupLanguage + reset, ""}
+
 	for index, language := range setupLanguages {
 		if index == m.index {
 			lines = append(lines, accent+"› "+language.name+reset)
 			continue
 		}
+
 		lines = append(lines, "  "+language.name)
 	}
+
 	lines = append(lines, "", dim+m.messages.SetupLanguageHint+reset)
+
 	return tea.NewView(strings.Join(lines, "\n"))
 }
 
 func chooseLanguage(cmd *cobra.Command, messages i18n.Messages) (string, error) {
 	prompt := &languagePrompt{messages: messages}
 	preferred := i18n.Locale("")
+
 	for index, language := range setupLanguages {
 		if language.code == preferred {
 			prompt.index = index
 			break
 		}
 	}
+
 	program := tea.NewProgram(
 		prompt,
 		tea.WithContext(cmd.Context()),
@@ -83,14 +95,18 @@ func chooseLanguage(cmd *cobra.Command, messages i18n.Messages) (string, error) 
 		tea.WithOutput(cmd.ErrOrStderr()),
 	)
 	_, err := program.Run()
+
 	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
 		return "", hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
+
 	if err != nil {
 		return "", hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 	}
+
 	if prompt.selected == "" {
 		return "", hypeerrors.New(hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
+
 	return prompt.selected, nil
 }

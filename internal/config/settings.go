@@ -1,3 +1,4 @@
+// Package config manages the CLI's per-user settings and token storage.
 package config
 
 import (
@@ -14,8 +15,11 @@ import (
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
 
+// DefaultReturnType selects human-readable terminal output.
 const DefaultReturnType = "text"
 
+// Settings is the on-disk TOML configuration. EncryptedToken takes precedence
+// when both token fields contain a value.
 type Settings struct {
 	URL            string `toml:"url"`
 	ReturnType     string `toml:"return_type"`
@@ -24,36 +28,49 @@ type Settings struct {
 	EncryptedToken string `toml:"token_encrypted,omitempty"`
 }
 
+// HasToken reports whether the file contains either form of the API token.
 func (s Settings) HasToken() bool {
 	return s.Token != "" || s.EncryptedToken != ""
 }
 
+// Path locates config.toml in the platform's per-user configuration directory.
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
+
 	if err != nil {
 		return "", hypeerrors.Wrap(err, hypeerrors.ErrConfigPath, "")
 	}
+
 	return filepath.Join(dir, "hypehost-cli", "config.toml"), nil
 }
 
+// Read loads the configuration over the defaults. An empty path or missing
+// file returns the defaults. Unknown TOML fields cause a read error.
 func Read(path string) (Settings, error) {
 	settings := Settings{URL: DefaultAPIURL, ReturnType: DefaultReturnType}
+
 	if path == "" {
 		return settings, nil
 	}
+
 	data, err := os.ReadFile(path)
+
 	if errors.Is(err, os.ErrNotExist) {
 		return settings, nil
 	}
+
 	if err != nil {
 		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrReadConfig, "")
 	}
+
 	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&settings); err != nil {
 		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrReadConfig, "")
 	}
+
 	return settings, nil
 }
 
+// ValidReturnType reports whether value names a supported output format.
 func ValidReturnType(value string) bool {
 	switch value {
 	case DefaultReturnType, "json", "yaml", "toml":
@@ -63,56 +80,74 @@ func ValidReturnType(value string) bool {
 	}
 }
 
-// Update serializes read-modify-write operations so concurrent updates can
-// change different fields without overwriting each other's changes.
+// Update reads, modifies, and saves the config under a file lock. The change
+// callback receives the latest settings and can abort the write with an error.
 func Update(ctx context.Context, path string, change func(*Settings) error) (Settings, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "could not create config directory")
 	}
+
 	lock := flock.New(path+".lock", flock.SetPermissions(0o600))
 	locked, err := lock.TryLockContext(ctx, 50*time.Millisecond)
+
 	if err != nil {
 		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "could not lock config")
 	}
+
 	if !locked {
 		return Settings{}, hypeerrors.New(hypeerrors.ErrWriteConfig, "could not lock config")
 	}
+
 	defer func() { _ = lock.Close() }()
 
 	settings, err := Read(path)
+
 	if err != nil {
 		return Settings{}, err
 	}
+
 	if err := change(&settings); err != nil {
 		return Settings{}, err
 	}
+
 	if err := replaceFile(path, settings); err != nil {
 		return Settings{}, hypeerrors.Wrap(err, hypeerrors.ErrWriteConfig, "")
 	}
+
 	return settings, nil
 }
 
+// replaceFile stages the new config beside the destination. The temporary file
+// uses owner-only permissions on Unix and is synced before it replaces the old file.
 func replaceFile(path string, settings Settings) error {
 	data, err := toml.Marshal(settings)
+
 	if err != nil {
 		return err
 	}
+
 	file, err := os.CreateTemp(filepath.Dir(path), ".config-*")
+
 	if err != nil {
 		return err
 	}
+
 	defer func() {
 		_ = file.Close()
 		_ = os.Remove(file.Name())
 	}()
+
 	if _, err := file.Write(data); err != nil {
 		return err
 	}
+
 	if err := file.Sync(); err != nil {
 		return err
 	}
+
 	if err := file.Close(); err != nil {
 		return err
 	}
+
 	return os.Rename(file.Name(), path)
 }

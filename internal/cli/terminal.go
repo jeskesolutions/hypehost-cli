@@ -40,6 +40,7 @@ func (m terminalModel) Init() tea.Cmd {
 	if m.load == nil {
 		return tea.Sequence(tea.Println(m.result.text), tea.Quit)
 	}
+
 	return tea.Batch(m.load, spin())
 }
 
@@ -48,16 +49,20 @@ func (m terminalModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case terminalTick:
 		if m.load != nil {
 			m.frame = (m.frame + 1) % len(spinnerFrames)
+
 			return m, spin()
 		}
 	case terminalResult:
 		m.load = nil
 		m.result = msg
+
 		if msg.err != nil {
 			return m, tea.Quit
 		}
+
 		return m, tea.Sequence(tea.Println(msg.text), tea.Quit)
 	}
+
 	return m, nil
 }
 
@@ -65,6 +70,7 @@ func (m terminalModel) View() tea.View {
 	if m.load == nil {
 		return tea.NewView("")
 	}
+
 	return tea.NewView(accent + spinnerFrames[m.frame] + reset + " " + m.loading)
 }
 
@@ -72,6 +78,8 @@ func spin() tea.Cmd {
 	return tea.Tick(90*time.Millisecond, func(time.Time) tea.Msg { return terminalTick{} })
 }
 
+// showTerminal renders plain text for redirected output. In a terminal, a
+// loading label runs the work in a Bubble Tea command while showing a spinner.
 func showTerminal(
 	ctx context.Context,
 	out io.Writer,
@@ -81,41 +89,53 @@ func showTerminal(
 ) error {
 	if !isTerminal(out) {
 		text, err := render(ctx, false)
+
 		if err != nil {
 			return err
 		}
+
 		if _, err := fmt.Fprintln(out, tea.NewView(text).Content); err != nil {
 			return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 		}
+
 		return nil
 	}
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	model := terminalModel{loading: loading}
+
 	if loading == "" {
 		text, err := render(ctx, true)
+
 		if err != nil {
 			return err
 		}
+
 		model.result.text = text
 	} else {
 		model.load = func() tea.Msg {
 			text, err := render(ctx, true)
+
 			return terminalResult{text: text, err: err}
 		}
 	}
+
 	result, err := tea.NewProgram(model, tea.WithContext(ctx), tea.WithOutput(out), tea.WithInput(nil)).Run()
+
 	if errors.Is(err, tea.ErrInterrupted) || errors.Is(err, context.Canceled) {
 		return hypeerrors.Wrap(err, hypeerrors.ErrInterrupted, messages.Interrupted)
 	}
+
 	if err != nil {
 		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, messages.WriteFailed)
 	}
+
 	return result.(terminalModel).result.err
 }
 
 func isTerminal(stream any) bool {
 	terminal, ok := stream.(interface{ Fd() uintptr })
+
 	return ok && term.IsTerminal(terminal.Fd())
 }

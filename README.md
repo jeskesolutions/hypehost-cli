@@ -10,118 +10,89 @@
 <h1 align="center">HypeHost CLI</h1>
 
 <p align="center">
-  Gerencie servidores cloud, consulte bare metal, notificações e tickets da HypeHost pelo terminal.
+  Gerencie seus servidores cloud e consulte bare metal, notificações e tickets pelo terminal.
 </p>
 
 <p align="center">
-  <a href="https://go.dev/dl/"><img src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27 ou mais recente"></a>
-  <img src="https://img.shields.io/badge/plataformas-Linux%20%7C%20Windows%20%7C%20FreeBSD-171F31" alt="Linux, Windows e FreeBSD">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-Apache%202.0-171F31" alt="Licença Apache 2.0"></a>
+  <a href="https://github.com/jeskesolutions/hypehost-cli/releases">releases</a>
+  · Linux, FreeBSD e Windows
+  · zero telemetria
 </p>
-
-O CLI tem **zero telemetria**. O diagnóstico HTTP é opcional e fica no arquivo local indicado em `HYPEHOST_DEBUG_LOG`.
 
 ## instalação
 
-Os instaladores baixam o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verificam seu SHA-256 antes de instalá-lo. Para verificar também a origem dos arquivos, siga a [verificação de procedência](#verificação-de-procedência).
+O instalador baixa o binário AMD64 ou ARM64 da [release estável mais recente](https://github.com/jeskesolutions/hypehost-cli/releases/latest) e verifica o SHA-256 antes de instalá-lo.
 
 ### linux e freebsd
 
-Use curl ou wget.
+**com curl**
 
 ```sh
-curl -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh -o install.sh && sh install.sh
+curl -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh | sh
 ```
+
+**com wget**
 
 ```sh
-wget -qO install.sh https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh && sh install.sh
+wget -O- https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh | sh
 ```
 
-No freebsd, também é possível usar `fetch` para baixar o instalador.
-
-```sh
-fetch -o install.sh https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.sh && sh install.sh
-```
-
-O executável fica em `~/.local/bin`. Inclua o diretório no `PATH` da sessão para rodar o comando pelo nome.
+O binário fica em `~/.local/bin`. Adicione esse diretório ao `PATH` da sessão e consulte seu perfil.
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
-hypehost-cli
+hypehost-cli me
 ```
 
-### windows · powershell
+### windows
 
-Baixe o instalador com `curl.exe` ou, se estiver instalado, `wget.exe`.
+No PowerShell, baixe o instalador com `curl.exe` ou `wget.exe`.
 
 ```powershell
 curl.exe -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.ps1 -o install.ps1
 ```
 
 ```powershell
-wget.exe -qO install.ps1 https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.ps1
+wget.exe -O install.ps1 https://github.com/jeskesolutions/hypehost-cli/releases/latest/download/install.ps1
 ```
 
-Execute o instalador e abra o CLI.
+Execute o instalador e adicione o diretório do binário ao `PATH` da sessão.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-& "$env:LOCALAPPDATA\hypehost-cli\bin\hypehost-cli.exe"
+$env:Path = "$env:LOCALAPPDATA\hypehost-cli\bin;$env:Path"
+hypehost-cli me
 ```
 
-Use `HYPEHOST_VERSION` com uma tag publicada, como `v0.1.0`, para escolher a versão e `HYPEHOST_INSTALL_DIR` para escolher o diretório de instalação. No powershell, também é possível passar `-Version` e `-InstallDir`. Para baixar o instalador de uma tag específica, use `/releases/download/<tag>/` na URL.
+## primeiro acesso
 
-### verificação de procedência
-
-Para verificar o instalador antes de executá-lo, use o [GitHub CLI](https://cli.github.com/) autenticado com acesso de leitura ao repositório. Substitua a tag pela versão que baixou e use `install.ps1` no windows.
-
-```sh
-gh attestation verify ./install.sh --repo jeskesolutions/hypehost-cli --signer-workflow jeskesolutions/hypehost-cli/.github/workflows/ci.yml --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
-```
-
-Defina `HYPEHOST_VERIFY_PROVENANCE=1` ao executar o instalador para exigir a atestação do binário pela CI da tag selecionada. O instalador interrompe a atualização se a verificação falhar.
-
-### instalação a partir do código
-
-Instale o [Go 1.27 ou mais recente](https://go.dev/dl/), clone o repositório e execute o CLI.
-
-```sh
-git clone https://github.com/jeskesolutions/hypehost-cli.git
-cd hypehost-cli
-go run .
-```
-
-Em um terminal, o assistente pede o idioma e o token conforme necessário. Quando falta o token, ele abre a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens) no navegador. Crie um token de acesso pessoal, escolha as permissões de que precisa e cole o token no prompt oculto.
-
-Para gerar um executável e consultar o perfil, use o bloco correspondente ao seu sistema.
-
-**linux e freebsd**
-
-```sh
-go build -o hypehost-cli .
-./hypehost-cli me
-```
-
-**windows · powershell**
-
-```powershell
-go build -o hypehost-cli.exe .
-.\hypehost-cli.exe me
-```
+Na primeira execução em um terminal, o assistente pede o idioma e ajuda a configurar a autenticação. Quando precisar de um token, ele abre a [página de tokens da HypeHost](https://app.hypehost.com.br/user/api-tokens). Crie um token de acesso pessoal, selecione as permissões que você vai usar e cole o token no prompt oculto.
 
 ## comandos
 
-| Comando | Resultado |
+| comando | resultado |
 | --- | --- |
-| `go run . me` | Consulta o nome, o e-mail e os dados disponíveis para as permissões do token. |
-| `go run . config` | Mostra o caminho do arquivo e as preferências salvas. |
-| `go run . config set --token` | Salva ou atualiza o token. |
-| `go run . config set --protect-token` | Protege o token com senha. |
-| `go run . --help` | Lista os comandos e as opções disponíveis. |
+| `hypehost-cli me` | consulta o nome, o e-mail e os dados disponíveis para o token. |
+| `hypehost-cli cloud list` | lista seus servidores cloud. |
+| `hypehost-cli cloud show a1b2c3d4` | consulta os detalhes de um servidor cloud. |
+| `hypehost-cli baremetal list` | lista seus servidores bare metal. |
+| `hypehost-cli notifications list` | lista suas notificações não lidas. |
+| `hypehost-cli tickets list` | lista seus tickets de suporte. |
+| `hypehost-cli config` | mostra a localização e as preferências da configuração. |
+| `hypehost-cli --help` | lista os comandos e as opções disponíveis. |
 
-Os comandos abaixo correspondem ao catálogo da API v1. A disponibilidade de cada rota e as permissões exigidas dependem da instância da API e do token.
+Substitua os identificadores de exemplo pelos retornados nas listagens. Use `--help` em qualquer subcomando para ver seus argumentos e opções.
 
-| Grupo | Subcomandos |
+```sh
+hypehost-cli cloud list --page 1 --per-page 15
+hypehost-cli cloud metrics a1b2c3d4 --timeframe week
+hypehost-cli tickets show 123
+```
+
+<details>
+<summary>catálogo de comandos da API</summary>
+
+| grupo | subcomandos |
 | --- | --- |
 | `notifications` | `list`, `read`, `read-all` |
 | `cloud` | `list`, `show`, `power`, `hostname`, `volumes`, `activities`, `resources`, `metrics` |
@@ -135,82 +106,83 @@ Os comandos abaixo correspondem ao catálogo da API v1. A disponibilidade de cad
 | `baremetal network` | `show`, `reverse` |
 | `tickets` | `list`, `show` |
 
-Use `--help` no grupo ou subcomando para consultar os argumentos e as flags. Em comandos com paginação, use `--page` e `--per-page`. Em métricas, `--timeframe` aceita `hour`, `day`, `week` e `month`.
+A disponibilidade das rotas da API v1 depende da instância e das permissões do token. Operações com corpo JSON aceitam `--body-file arquivo.json` ou `--body-file -` para ler de stdin. Flags explícitas prevalecem sobre o arquivo. Envie `password` e `password_confirmation` no corpo JSON para trocar a senha ou reinstalar o sistema. Na restauração de backup, `--confirm` autoriza sobrescrever os dados atuais.
 
-```sh
-go run . cloud list --page 1 --per-page 15
-go run . cloud metrics a1b2c3d4 --timeframe week --return json
-go run . baremetal hardware b2c3d4e5 --return yaml
-go run . notifications list --return toml
-go run . tickets show 123
-```
-
-Em operações com corpo JSON, use as flags do comando ou `--body-file caminho.json`. Use `--body-file -` para ler de stdin. As flags informadas têm prioridade sobre os campos correspondentes no JSON. Informe `password` e `password_confirmation` pelo corpo JSON nas operações de senha e reinstalação. Na restauração de backup, `--confirm` autoriza a sobrescrita dos dados atuais.
-
-```sh
-go run . cloud firewall batch a1b2c3d4 --body-file regras.json
-go run . cloud backups restore a1b2c3d4 a8cc40c7-95c9-4a48-a644-2417be79ceee --confirm
-```
+</details>
 
 ## formatos de saída
 
-Use `--return` para escolher o formato de uma execução. O formato `text` mostra o banner e a resposta no terminal. Em JSON, YAML ou TOML, stdout contém apenas o documento, pronto para ser redirecionado ou usado em um pipe. Em TOML, listas na raiz ficam sob `data` e campos `null` são omitidos.
-
-No terminal, tamanhos em bytes aparecem em unidades como `80 GiB`, taxas de disco em `kB/s` e taxas de rede em `Mbit/s`. Os formatos estruturados usam os valores numéricos da API.
+Por padrão, o CLI exibe o banner e a resposta em texto. Use `--return` para obter JSON, YAML ou TOML em stdout, pronto para redirecionar ou usar em um pipe.
 
 ```sh
-go run . me --return json
-go run . me --return yaml
-go run . me --return toml
+hypehost-cli me --return json
+hypehost-cli baremetal hardware b2c3d4e5 --return yaml
+hypehost-cli notifications list --return toml
 ```
+
+Em TOML, listas na raiz ficam sob a chave `data` e campos `null` são omitidos. Tamanhos e taxas são formatados para leitura no modo texto, como `80 GiB` e `100 Mbit/s`. A saída estruturada contém os valores numéricos da API.
 
 ## configuração
 
-O CLI salva as preferências em `~/.config/hypehost-cli/config.toml` no linux e no freebsd, respeitando `XDG_CONFIG_HOME`, e em `%APPDATA%\hypehost-cli\config.toml` no windows.
+A configuração fica em `~/.config/hypehost-cli/config.toml` no Linux e no FreeBSD, respeitando `XDG_CONFIG_HOME`, e em `%APPDATA%\hypehost-cli\config.toml` no Windows.
 
 ```sh
-go run . config set --url https://app.hypehost.com.br/api/client --language pt-BR --return-type text
+hypehost-cli config set --language pt-BR --return-type text
+hypehost-cli config set --url https://app.hypehost.com.br/api/client
+hypehost-cli config set --token
+hypehost-cli config set --protect-token
 ```
 
 Os idiomas disponíveis são português brasileiro (`pt-BR`), espanhol (`es`) e inglês (`en`). A flag `--return` prevalece sobre o formato salvo.
 
-### token da API
+Por padrão, o token é salvo em texto simples no campo `token`. A opção `--protect-token` protege o token salvo com senha e armazena o valor criptografado com AES-256-GCM em `token_encrypted`. Use `hypehost-cli config set --token --protect-token` para proteger um novo token ao salvá-lo. O CLI pede a senha para carregar um token protegido. Use `hypehost-cli config set --protect-token=false` para voltar ao armazenamento em texto simples e confirme a senha atual.
 
-Por padrão, o token é gravado em texto simples no campo `token` de `config.toml`. Para proteger um token já salvo, execute o comando abaixo e confirme a senha no prompt oculto.
+| variável | efeito |
+| --- | --- |
+| `HYPEHOST_API_URL` | substitui a URL base da API salva. |
+| `HYPEHOST_API_TOKEN` | fornece o token bearer com prioridade sobre o token salvo. |
+| `HYPEHOST_LANG` | substitui o idioma salvo. |
+| `HYPEHOST_CONFIG_PASSPHRASE` | fornece a senha para proteger ou desbloquear o token em automações. |
+| `HYPEHOST_DEBUG_LOG` | grava o diagnóstico HTTP em um arquivo local com método, rota, status, duração e resultado. |
+
+## versão e procedência
+
+Use `HYPEHOST_VERSION` para escolher uma tag publicada e `HYPEHOST_INSTALL_DIR` para mudar o diretório do executável. O instalador em PowerShell também aceita `-Version` e `-InstallDir`.
+
+Para verificar o instalador antes de executá-lo, baixe o arquivo de uma tag específica e valide sua atestação com o [GitHub CLI](https://cli.github.com/) autenticado. No exemplo, substitua `v0.1.0` por uma tag publicada. `HYPEHOST_VERIFY_PROVENANCE=1` exige também a atestação do binário antes de instalá-lo.
 
 ```sh
-go run . config set --protect-token
+curl -fsSL https://github.com/jeskesolutions/hypehost-cli/releases/download/v0.1.0/install.sh -o install.sh &&
+  gh attestation verify ./install.sh --repo jeskesolutions/hypehost-cli \
+    --signer-workflow jeskesolutions/hypehost-cli/.github/workflows/ci.yml \
+    --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners &&
+  HYPEHOST_VERSION=v0.1.0 HYPEHOST_VERIFY_PROVENANCE=1 sh ./install.sh
 ```
 
-Para salvar um novo token com proteção, use `go run . config set --token --protect-token`. O token protegido é gravado em `token_encrypted` com AES-256-GCM. Ao abrir o CLI em um terminal ou executar um comando da API, informe a senha para desbloqueá-lo em memória durante aquela execução.
-
-O CLI também reconhece tokens protegidos por versões anteriores. Para voltar ao armazenamento em texto simples, use `go run . config set --protect-token=false` e informe a senha atual.
-
-| Variável | Uso |
-| --- | --- |
-| `HYPEHOST_API_URL` | Sobrescreve a URL base salva da API. |
-| `HYPEHOST_API_TOKEN` | Fornece um token bearer e tem prioridade sobre o token salvo. |
-| `HYPEHOST_LANG` | Sobrescreve o idioma salvo. |
-| `HYPEHOST_CONFIG_PASSPHRASE` | Fornece a senha para proteger ou desbloquear o token em execuções automatizadas. |
-| `HYPEHOST_DEBUG_LOG` | Define o arquivo de diagnóstico HTTP com método, rota, status, duração e resultado. |
+No Windows, verifique `install.ps1` e defina `$env:HYPEHOST_VERIFY_PROVENANCE = '1'` antes de executar o instalador. Use a mesma tag na verificação e na instalação.
 
 ## desenvolvimento
 
+Para compilar a partir do código-fonte, instale [Go 1.27 ou mais recente](https://go.dev/dl/).
+
 ```sh
-goimports -w -local github.com/jeskesolutions/hypehost-cli main.go internal
+git clone https://github.com/jeskesolutions/hypehost-cli.git
+cd hypehost-cli
+go build -o hypehost-cli .
+./hypehost-cli me
+```
+
+No Windows, compile com `go build -o hypehost-cli.exe .` e execute `.\hypehost-cli.exe me`.
+
+```sh
+goimports -w -local github.com/jeskesolutions/hypehost-cli main.go internal pkg
 golangci-lint run ./...
 go test ./...
 ```
 
-Os catálogos de tradução ficam em [`internal/i18n/locales`](internal/i18n/locales) e são embutidos no executável. As orientações de trabalho ficam no [`AGENTS.md`](AGENTS.md).
+Os catálogos TOML são embutidos no executável e ficam em [`internal/i18n/locales`](internal/i18n/locales). As categorias de erro reutilizáveis ficam em [`pkg/errors`](pkg/errors). Consulte o [`AGENTS.md`](AGENTS.md) para as orientações do projeto.
 
-O pacote público [`pkg/errors`](pkg/errors) reúne as categorias de erro do CLI. Importe-o como `hypeerrors` e use `errors.Is(err, hypeerrors.ErrInvalidInput)` para verificar uma categoria. Use `errors.As` com `hypeerrors.HTTPError` para obter o código HTTP por `StatusCode()`. A mensagem exibida pelo CLI segue o idioma configurado, e a causa original continua disponível via `errors.Unwrap`.
-
-O [workflow de CI](.github/workflows/ci.yml) roda testes no linux e no windows, verifica o código e gera os binários das seis combinações de sistema e arquitetura. Ao enviar uma tag como `v0.1.0`, o [workflow de release](.github/workflows/release.yml) publica os binários, instaladores, licença e `checksums.txt`. Tags com sufixo, como `v0.1.0-rc.1`, geram pré-releases.
-
-O workflow de release exige um commit da `main`. O build verifica os módulos Go, e um job separado atesta e verifica os arquivos. A publicação usa o `GITHUB_TOKEN` temporário em um runner separado para conferir o artefato exato e publicar os arquivos permitidos.
-
-O repositório limita as alterações na `main` e nas tags a administradores, exige Actions fixadas por SHA e bloqueia pushes que contenham credenciais detectadas. O GitHub bloqueia alterações nos arquivos e na tag de uma release imutável após a publicação.
+A [CI](.github/workflows/ci.yml) roda testes em Linux e Windows, compila os seis binários e atesta os artefatos. O [workflow de release](.github/workflows/release.yml) publica binários, instaladores, licença e `checksums.txt` para tags de commits da `main`. Tags com sufixo, como `v0.1.0-rc.1`, geram pré-releases.
 
 ## licença
 

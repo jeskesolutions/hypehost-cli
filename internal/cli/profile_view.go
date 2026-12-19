@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/api"
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
@@ -98,36 +96,9 @@ func displayValue(value json.RawMessage) string {
 
 	var indented bytes.Buffer
 
-	if err := json.Indent(&indented, value, "    ", "  "); err == nil && bytes.ContainsRune(indented.Bytes(), '\n') {
-		return "\n    " + strings.Map(func(r rune) rune {
-			if r != '\n' && unicode.IsControl(r) {
-				return '�'
-			}
-
-			return r
-		}, indented.String())
+	if err := json.Indent(&indented, bytes.TrimSpace(value), "    ", "  "); err == nil && bytes.ContainsRune(indented.Bytes(), '\n') {
+		return "\n    " + string(escapeDocumentControls(indented.Bytes(), true))
 	}
 
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return '�'
-		}
-
-		return r
-	}, string(value))
-}
-
-func displayString(text string) string {
-	var display strings.Builder
-
-	for _, r := range text {
-		if unicode.IsControl(r) {
-			escaped := strconv.QuoteRune(r)
-			display.WriteString(escaped[1 : len(escaped)-1])
-		} else {
-			display.WriteRune(r)
-		}
-	}
-
-	return display.String()
+	return displayString(string(value))
 }

@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
@@ -15,6 +18,9 @@ import (
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
 	hypeerrors "github.com/jeskesolutions/hypehost-cli/pkg/errors"
 )
+
+// The TOML encoder receives JSON values and emits only single-line strings.
+var tomlQuotedString = regexp.MustCompile(`'[^'\n]*'|"(?:[^"\\\n]|\\.)*"`)
 
 // returnFormat prefers --return to the saved output preference. An empty
 // result selects text rendering.
@@ -52,6 +58,11 @@ func writeStructured(out io.Writer, format string, value any, messages i18n.Mess
 		return hypeerrors.Wrap(err, hypeerrors.ErrOutput, fmt.Sprintf(messages.EncodeFailed, strings.ToUpper(format)))
 	}
 
+	// Check the final document before sending bytes to the terminal or a pipe.
+	if !utf8.Valid(data) || bytes.IndexFunc(data, documentControl) >= 0 {
+		return hypeerrors.New(hypeerrors.ErrOutput, fmt.Sprintf(messages.EncodeFailed, strings.ToUpper(format)))
+	}
+
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		data = append(data, '\n')
 	}
@@ -72,8 +83,14 @@ func encodeStructured(format string, value any) ([]byte, error) {
 
 	switch format {
 	case "json":
-		return data, nil
+		return escapeDocumentControls(data, true), nil
 	case "yaml":
+		if !utf8.Valid(data) || hasJSONTextControls(data) {
+			// Use a YAML flow document with quoted strings when the block
+			// encoder could put controls or line breaks into plain scalars.
+			return escapeDocumentControls(data, false), nil
+		}
+
 		return yaml.JSONToYAML(data)
 	case "toml":
 		decoder := json.NewDecoder(bytes.NewReader(data))
@@ -100,10 +117,47 @@ func encodeStructured(format string, value any) ([]byte, error) {
 			return nil, err
 		}
 
-		return output.Bytes(), nil
+		return escapeTOMLControls(output.Bytes()), nil
 	default:
 		return nil, hypeerrors.New(hypeerrors.ErrInvalidInput, "invalid output format")
 	}
+}
+
+func hasJSONTextControls(data []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+
+	for {
+		token, err := decoder.Token()
+
+		if err != nil {
+			return false
+		}
+
+		if text, ok := token.(string); ok && strings.IndexFunc(text, terminalControl) >= 0 {
+			return true
+		}
+	}
+}
+
+func escapeTOMLControls(data []byte) []byte {
+	if bytes.IndexFunc(data, documentControl) < 0 {
+		return data
+	}
+
+	return tomlQuotedString.ReplaceAllFunc(data, func(quoted []byte) []byte {
+		if quoted[0] == '"' {
+			return escapeDocumentControls(quoted, false)
+		}
+
+		if bytes.IndexFunc(quoted, terminalControl) < 0 {
+			return quoted
+		}
+
+		// Convert literal strings to basic strings to enable escapes. The
+		// encoder already excludes ASCII controls from literal strings.
+		return strconv.AppendQuote(nil, string(quoted[1:len(quoted)-1]))
+	})
 }
 
 func checkTOMLIntegers(value any) error {

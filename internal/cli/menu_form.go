@@ -207,10 +207,10 @@ func (f *commandForm) view(messages i18n.Messages) (rows, details []string) {
 	}
 
 	for index, field := range f.fields {
-		text := string(field.value)
+		text := displayString(string(field.value))
 
 		if index == f.selected {
-			text = string(field.value[:f.cursor]) + "▏" + string(field.value[f.cursor:])
+			text = displayString(string(field.value[:f.cursor])) + "▏" + displayString(string(field.value[f.cursor:]))
 
 			if field.flag != nil {
 				details = append(details, field.flag.Usage)

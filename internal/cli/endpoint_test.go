@@ -10,7 +10,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
+	"github.com/goccy/go-yaml"
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/jeskesolutions/hypehost-cli/internal/i18n"
@@ -310,6 +312,67 @@ func TestEndpointOutput(t *testing.T) {
 
 	if err != nil || !sameJSON(output, `{"status":204}`) {
 		t.Fatalf("unexpected HTTP 204 result: %q (%v)", output, err)
+	}
+}
+
+func TestAPIOutputEscapesTerminalControls(t *testing.T) {
+	messages := testAPIEnvironment(t)
+	response := map[string]any{
+		"name": "João\x1b\u009b\u2028\u202e",
+		"dados": map[string]any{
+			"descrição\u202e":     "André\r\nPérez",
+			"nome com ' e \u202e": "D'Ávila\u202e",
+			"path":                `C:\nova "pasta"` + "\u0085\U000e0001",
+		},
+	}
+	data, err := json.Marshal(response)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	http.DefaultTransport = apiTestTransport(func(_ *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}, nil
+	})
+
+	for _, test := range []struct {
+		args  string
+		label string
+	}{
+		{"me", `"descrição\u202e": "André\r\nPérez"`},
+		{"notifications list", `descrição\u202e  André\r\nPérez`},
+	} {
+		t.Run(test.args, func(t *testing.T) {
+			output, err := executeAPICommand(t, messages, test.args, "")
+
+			if err != nil || !strings.Contains(output, `hello, João\x1b\u009b\u2028\u202e.`) ||
+				!strings.Contains(output, test.label) || strings.IndexFunc(output, documentControl) >= 0 {
+				t.Fatalf("expected escaped greeting, labels, and values, got %q (%v)", output, err)
+			}
+		})
+	}
+
+	for _, test := range []struct {
+		format string
+		decode func([]byte, any) error
+	}{
+		{"json", json.Unmarshal},
+		{"yaml", yaml.Unmarshal},
+		{"toml", toml.Unmarshal},
+	} {
+		t.Run(test.format, func(t *testing.T) {
+			output, err := executeAPICommand(t, messages, "notifications list --return "+test.format, "")
+
+			if err != nil || !utf8.ValidString(output) || strings.IndexFunc(output, documentControl) >= 0 {
+				t.Fatalf("expected escaped %s, got %q (%v)", test.format, output, err)
+			}
+
+			var decoded map[string]any
+
+			if err := test.decode([]byte(output), &decoded); err != nil || !reflect.DeepEqual(decoded, response) {
+				t.Fatalf("expected the original data in %s, got %#v (%v)", test.format, decoded, err)
+			}
+		})
 	}
 }
 

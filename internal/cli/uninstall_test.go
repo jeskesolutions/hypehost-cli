@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/gofrs/flock"
 
@@ -92,6 +93,26 @@ func TestUninstallRunningCLI(t *testing.T) {
 
 	if _, err := os.Lstat(copyPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected the copied executable to be removed, got %v", err)
+	}
+
+	deadline := time.Now().Add(15 * time.Second)
+
+	for {
+		pending, err := filepath.Glob(filepath.Join(dir, ".hypehost-cli-uninstall-*"))
+
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(pending) == 0 {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatalf("the removal helper left temporary files: %q", pending)
+		}
+
+		time.Sleep(100 * time.Millisecond)
 	}
 
 	data, err := os.ReadFile(path)

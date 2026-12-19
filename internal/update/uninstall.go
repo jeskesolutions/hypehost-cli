@@ -79,9 +79,7 @@ func Uninstall(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	// On Windows, Root.Remove uses POSIX deletion when supported by the file
-	// system, so the directory entry can go away while the CLI is running.
-	if err := root.Remove(name); err != nil {
+	if err := removeExecutable(root, target); err != nil {
 		return "", hypeerrors.Wrap(err, hypeerrors.ErrUninstall, "")
 	}
 
